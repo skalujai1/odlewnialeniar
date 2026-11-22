@@ -1,0 +1,92 @@
+# Automatyczne wdrozenie CRM (crm/) na Cloudflare po pushu na master.
+# Wymaga sekretow repo (Settings -> Secrets and variables -> Actions):
+#   CLOUDFLARE_API_TOKEN   token Cloudflare: szablon "Edit Cloudflare Workers" + uprawnienie D1: Edit
+#   CLOUDFLARE_ACCOUNT_ID  ID konta, na ktorym stoi odlewnialeniar-crm
+# Bez nich workflow konczy sie bez bledu i niczego nie wdraza.
+# Sekrety workera (haslo panelu, token formularza) zostaja w Cloudflare - deploy ich nie rusza.
+# Opcjonalnie, w tych samych sekretach repo: MAKE_API_TOKEN, MAKE_SCENARIO_IDS, MAKE_ORG_ID,
+# OPENROUTER_MANAGEMENT_KEY, OPENROUTER_KEY_NAME, GA4_PROPERTY_ID, GSC_SITE_URL,
+# GOOGLE_SERVICE_ACCOUNT_KEY - kazdy obecny trafia do CRM.
+name: Wdrozenie CRM (Cloudflare)
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "crm/**"
+      - ".github/workflows/deploy-crm.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-crm
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Sprawdz sekrety
+        id: check
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::Brak CLOUDFLARE_API_TOKEN lub CLOUDFLARE_ACCOUNT_ID w sekretach repo - pomijam wdrozenie."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.skip != '1'
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.skip != '1'
+        with:
+          node-version: 22
+
+      - name: CRM (odlewnialeniar-crm)
+        if: steps.check.outputs.skip != '1'
+        working-directory: crm
+        run: |
+          W="npx --yes wrangler@4"
+          # ID bazy bierzemy z konta (w repo jest placeholder) - baze zaklada raz crm/setup.ps1 lub crm/setup.sh
+          ID="$($W d1 list --json | node -e '
+            let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+              try { const db = JSON.parse(s.slice(s.indexOf("["))).find((d) => d.name === "odlewnialeniar-crm"); process.stdout.write(db ? db.uuid : ""); } catch {}
+            });')"
+          if [ -z "$ID" ]; then
+            echo "::error::Na koncie nie ma bazy odlewnialeniar-crm. Uruchom raz crm/setup.ps1 (Windows) albo crm/setup.sh."
+            exit 1
+          fi
+          sed -i -E "s/^database_id = \"[^\"]*\"/database_id = \"$ID\"/" wrangler.toml
+          $W d1 execute odlewnialeniar-crm --remote --yes --file=schema.sql > /dev/null
+          $W deploy
+
+      # Klucze do statystyk (Make, OpenRouter, Google): kazdy, ktory jest w sekretach repo, trafia do CRM.
+      # Brakujacych nie ruszamy, wiec klucze dodane recznie w Cloudflare zostaja.
+      - name: Klucze CRM z sekretow GitHuba
+        if: steps.check.outputs.skip != '1'
+        working-directory: crm
+        env:
+          MAKE_API_TOKEN: ${{ secrets.MAKE_API_TOKEN }}
+          MAKE_SCENARIO_IDS: ${{ secrets.MAKE_SCENARIO_IDS }}
+          MAKE_ORG_ID: ${{ secrets.MAKE_ORG_ID }}
+          OPENROUTER_MANAGEMENT_KEY: ${{ secrets.OPENROUTER_MANAGEMENT_KEY }}
+          OPENROUTER_KEY_NAME: ${{ secrets.OPENROUTER_KEY_NAME }}
+          GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID }}
+          GSC_SITE_URL: ${{ secrets.GSC_SITE_URL }}
+          GOOGLE_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_KEY }}
+        run: |
+          F="$RUNNER_TEMP/crm-secrets.json"
+          node -e '
+            const names = ["MAKE_API_TOKEN", "MAKE_SCENARIO_IDS", "MAKE_ORG_ID", "OPENROUTER_MANAGEMENT_KEY", "OPENROUTER_KEY_NAME", "GA4_PROPERTY_ID", "GSC_SITE_URL", "GOOGLE_SERVICE_ACCOUNT_KEY"];
+            const out = {};
+            for (const n of names) if ((process.env[n] || "").trim()) out[n] = process.env[n].trim();
+            require("fs").writeFileSync(process.argv[1], JSON.stringify(out));
+            console.log(Object.keys(out).length ? "Przenosze do CRM: " + Object.keys(out).join(", ") : "Brak kluczy do przeniesienia");
+          ' "$F"
+          if [ "$(cat "$F")" != "{}" ]; then npx --yes wrangler@4 secret bulk "$F" > /dev/null; fi
+          rm -f "$F"

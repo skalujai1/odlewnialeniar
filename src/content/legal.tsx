@@ -51,6 +51,9 @@ export const PrivacyPolicyContent = () => (
       <ul className="list-disc pl-6 space-y-1">
         <li>dane podane w formularzu kontaktowym: imię i nazwisko, adres e-mail, nazwa firmy, numer telefonu, treść wiadomości, ewentualne załączniki techniczne (np. rysunki 2D/3D);</li>
         <li>dane techniczne i logi serwera: adres IP, identyfikator sesji, data i godzina wizyty, typ przeglądarki i urządzenia, adres URL strony odsyłającej;</li>
+        <li>
+          <strong>statystyki odwiedzin strony</strong> – własny, anonimowy licznik odwiedzin, który nie korzysta z plików cookies ani innych identyfikatorów urządzenia. Zapisywane są wyłącznie zbiorcze, dobowe sumy (liczba odwiedzin poszczególnych podstron, domena strony odsyłającej, orientacyjny czas spędzony na stronie) – bez adresu IP i bez danych identyfikujących konkretnego użytkownika. Jeżeli przeglądarka wysyła sygnał Global Privacy Control (GPC) lub Do Not Track (DNT), odwiedziny nie są rejestrowane. Jeżeli aktywujemy Google Analytics (GA4) lub Google Search Console, zasady ich działania opisuje <a className="text-primary hover:underline" href="/polityka-cookies">Polityka cookies</a>;
+        </li>
         <li>dane zapisane w plikach cookies i podobnych technologiach – w zakresie opisanym w <a className="text-primary hover:underline" href="/polityka-cookies">Polityce cookies</a>.</li>
       </ul>
     </section>
@@ -81,6 +84,9 @@ export const PrivacyPolicyContent = () => (
       <p>
         Dane przechowujemy przez okres: <strong>do zakończenia korespondencji handlowej oraz dodatkowo 3 lata na cele dowodowe i obronę przed ewentualnymi roszczeniami</strong>. W przypadku zgód marketingowych – do momentu ich wycofania. Dane przetwarzane na podstawie obowiązków prawnych przechowujemy przez okresy wymagane przepisami.
       </p>
+      <p className="mt-2">
+        Zgłoszenia z formularza kontaktowego przechowywane są w wewnętrznym systemie CRM przez okres <strong>12 miesięcy</strong> od ostatniego kontaktu, o ile nie doszło do zawarcia umowy lub nie udzielono zgody na dalszy kontakt marketingowy – po tym czasie są automatycznie i trwale usuwane. Zbiorcze, dobowe statystyki odwiedzin strony (patrz pkt 2) przechowywane są do <strong>25 miesięcy</strong> wyłącznie w formie sum, bez możliwości powiązania z konkretną osobą.
+      </p>
     </section>
 
     <section>
@@ -88,8 +94,9 @@ export const PrivacyPolicyContent = () => (
       <p>Twoje dane mogą być powierzane następującym kategoriom odbiorców i podprocesorów:</p>
       <ul className="list-disc pl-6 space-y-1 mt-2">
         <li>dostawca hostingu strony i infrastruktury serwerowej – <strong>Lovable (hosting strony) oraz Supabase / Amazon Web Services – serwery w UE</strong>;</li>
+        <li>dostawca wewnętrznego panelu CRM i licznika odwiedzin – <strong>Cloudflare (Workers i baza danych D1, wyłącznie w regionie UE)</strong>; panel dostępny jest tylko dla upoważnionych pracowników i chroniony hasłem;</li>
         <li>dostawca poczty elektronicznej i narzędzi do wysyłki wiadomości – <strong>Resend (wysyłka wiadomości z formularza) oraz operator poczty firmowej</strong>;</li>
-        <li>narzędzia analityczne i marketingowe – <strong>obecnie nie korzystamy z narzędzi analitycznych ani marketingowych</strong>;</li>
+        <li>narzędzia analityczne i marketingowe – <strong>obecnie nie korzystamy z zewnętrznych narzędzi analitycznych ani marketingowych (ewentualne użycie Google Analytics 4 lub Google Search Console zostanie odnotowane w Polityce cookies)</strong>;</li>
         <li>dostawca usługi ochrony przed botami (CAPTCHA) – <strong>hCaptcha (Intuition Machines, Inc.)</strong>;</li>
         <li>biuro rachunkowe, kancelaria prawna, podmioty świadczące usługi IT – w niezbędnym zakresie.</li>
       </ul>

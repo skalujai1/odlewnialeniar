@@ -1,0 +1,56 @@
+# Leniar - prywatny CRM i statystyki (Cloudflare Worker + D1)
+# Instrukcja krok po kroku: README.md w tym folderze.
+name = "odlewnialeniar-crm"
+main = "worker.js"
+compatibility_date = "2024-11-01"
+
+# nie kasuj zmiennych ustawionych recznie w panelu Cloudflare przy kazdym wdrozeniu
+keep_vars = true
+
+# Baza zgloszen. Utworz ja raz (dane tylko w UE):
+#   npx wrangler d1 create odlewnialeniar-crm --jurisdiction eu
+# i wklej ponizej wygenerowany database_id.
+[[d1_databases]]
+binding = "DB"
+database_name = "odlewnialeniar-crm"
+database_id = "WKLEJ_ID_BAZY_PO_UTWORZENIU"
+
+# Codziennie o 3:17 UTC usuwamy zgloszenia zgodnie z polityka prywatnosci
+# (12 miesiecy bez kontaktu, bez wspolpracy i bez zgody marketingowej).
+# Co 15 minut odswiezamy statystyki w tle, zeby panel otwieral sie od razu.
+[triggers]
+crons = ["17 3 * * *", "*/15 * * * *"]
+
+# Limit nieudanych logowan: 10 prob na minute na adres IP (wymaga wrangler >= 4.36).
+[[ratelimits]]
+name = "AUTH_LIMITER"
+namespace_id = "2002"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+# Limit licznika odwiedzin: 60 zapytan na minute na adres IP.
+[[ratelimits]]
+name = "HIT_LIMITER"
+namespace_id = "2003"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+[vars]
+# Ponizsze uzupelnij w panelu Cloudflare (Settings -> Variables), tylko jesli uzywasz Make:
+# MAKE_ZONE = "eu1.make.com"             # region Make, z adresu webhooka (hook.eu1.make.com -> eu1.make.com)
+# MAKE_SCENARIO_IDS = "1234567"          # ID scenariuszy z adresu w Make, po przecinku
+# MAKE_ORG_ID = "123456"                 # ID organizacji (limit operacji)
+# GA4_PROPERTY_ID = "123456789"          # numer uslugi GA4 odlewnialeniar.pl
+# GSC_SITE_URL = "sc-domain:odlewnialeniar.pl"   # wlasciwosc w Search Console
+# OPENROUTER_KEY_NAME = "chatbot"        # nazwa klucza chatbota w OpenRouter (jesli jest chatbot)
+
+# SEKRETY (nigdy tutaj, tylko: npx wrangler secret put NAZWA):
+#   ADMIN_PASSWORD              haslo do panelu
+#   INGEST_TOKEN                token, ktorym formularz strony (przez edge function Supabase) wysyla zgloszenia
+#   OPENROUTER_MANAGEMENT_KEY   klucz "Management" z OpenRouter (tylko odczyt statystyk, jesli jest chatbot)
+#   MAKE_API_TOKEN              token API Make (zakresy: scenarios:read, organizations:read), jesli uzywasz Make
+#   GOOGLE_SERVICE_ACCOUNT_KEY  JSON konta serwisowego Google (GA4 + Search Console)

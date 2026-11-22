@@ -110,7 +110,13 @@ const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
       );
 
       const { error: sendError } = await supabase.functions.invoke("send-contact-email", {
-        body: { ...form, attachments, captchaToken, consents: { privacy: privacyAccepted, marketing: marketingAccepted } },
+        body: {
+          ...form,
+          attachments,
+          captchaToken,
+          marketing: marketingAccepted,
+          marketingText: marketingAccepted ? t("contact.marketingConsent") : undefined,
+        },
       });
       if (sendError) {
         toast({ title: t("contact.captchaError"), description: sendError.message, variant: "destructive" });

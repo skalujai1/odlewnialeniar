@@ -17,6 +17,7 @@ import PolitykaPrywatnosci from "./pages/PolitykaPrywatnosci";
 import PolitykaCookies from "./pages/PolitykaCookies";
 import Regulamin from "./pages/Regulamin";
 import { CookieConsentProvider } from "@/components/CookieConsent";
+import { trackPageview } from "@/lib/hits";
 
 const queryClient = new QueryClient();
 
@@ -35,6 +36,14 @@ const ScrollToTop = () => {
   return null;
 };
 
+const VisitTracker = () => {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    trackPageview(pathname);
+  }, [pathname]);
+  return null;
+};
+
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -45,6 +54,7 @@ const App = () => (
             <Toaster />
             <Sonner />
             <ScrollToTop />
+            <VisitTracker />
             <Routes>
               <Route path="/" element={<Index />} />
               <Route path="/technologia" element={<Technologia />} />

@@ -17,6 +17,8 @@ const BodySchema = z.object({
   message: z.string().trim().min(1).max(5000),
   attachments: z.array(AttachmentSchema).max(5).optional().default([]),
   captchaToken: z.string().min(1).max(10000),
+  marketing: z.boolean().optional().default(false),
+  marketingText: z.string().trim().max(500).optional().default(''),
 }).refine(
   (d) => d.attachments.reduce((s, a) => s + a.content.length, 0) <= MAX_ATTACHMENT_B64,
   { message: 'Total attachment size exceeds limit' }
@@ -41,6 +43,30 @@ const isRateLimited = (ip: string): boolean => {
   requestLog.set(ip, recent);
   return recent.length > RATE_LIMIT_MAX;
 };
+
+// Best-effort forward do panelu CRM (crm/worker.js, /api/lead). Nigdy nie blokuje
+// ani nie psuje odpowiedzi do użytkownika - brak sekretów albo błąd sieci jest po cichu ignorowany.
+function forwardLeadToCrm(lead: {
+  name: string; company: string; email: string; phone: string; message: string;
+  marketing: boolean; marketingText: string;
+}) {
+  const url = Deno.env.get('INGEST_URL');
+  const token = Deno.env.get('INGEST_TOKEN');
+  if (!url || !token) return;
+  // Nazwy pól jak w crm/worker.js (funkcja ingest): marketing_text, nie marketingText.
+  const body = {
+    name: lead.name, company: lead.company, email: lead.email, phone: lead.phone,
+    message: lead.message, marketing: lead.marketing, marketing_text: lead.marketingText,
+  };
+  const task = fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+    body: JSON.stringify(body),
+  }).catch((err) => console.error('CRM forward failed:', err));
+
+  const edge = globalThis as unknown as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } };
+  if (edge.EdgeRuntime?.waitUntil) edge.EdgeRuntime.waitUntil(task);
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -71,7 +97,7 @@ Deno.serve(async (req) => {
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
-    const { name, company, email, phone, message, attachments, captchaToken } = parsed.data;
+    const { name, company, email, phone, message, attachments, captchaToken, marketing, marketingText } = parsed.data;
 
     // Verify hCaptcha server-side before sending
     const captchaParams = new URLSearchParams();
@@ -90,6 +116,8 @@ Deno.serve(async (req) => {
       );
     }
 
+    forwardLeadToCrm({ name, company, email, phone, message, marketing, marketingText });
+
     const html = `
       <h2>Nowe zapytanie z formularza odlewnialeniar.pl</h2>
       <p><strong>Imię i nazwisko:</strong> ${escapeHtml(name)}</p>
@@ -99,6 +127,7 @@ Deno.serve(async (req) => {
       <p><strong>Wiadomość:</strong></p>
       <p style="white-space:pre-wrap">${escapeHtml(message)}</p>
       ${attachments.length ? `<p><strong>Załączniki:</strong> ${attachments.length}</p>` : ''}
+      <p><strong>Zgoda marketingowa:</strong> ${marketing ? 'TAK' : 'nie'}</p>
     `;
 
     const response = await fetch(`${RESEND_API_URL}/emails`, {
