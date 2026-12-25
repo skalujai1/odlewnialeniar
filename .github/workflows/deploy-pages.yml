@@ -27,13 +27,11 @@ jobs:
       - run: npm ci
       - run: npm run build -- --base=/${{ github.event.repository.name }}/
         env:
-          # Supabase anon/publishable key - safe to ship client-side (it's already
-          # baked into every production build, protected by Supabase RLS policies).
-          # Set these three as repository secrets: Settings > Secrets and
-          # variables > Actions > New repository secret.
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
-          VITE_SUPABASE_PROJECT_ID: ${{ secrets.VITE_SUPABASE_PROJECT_ID }}
+          # VITE_TURNSTILE_SITE_KEY: wymagany, jawny Site Key widgetu Turnstile.
+          # VITE_CONTACT_API_URL: opcjonalny, gdy adres Workera jest inny niz domyslny w kodzie.
+          # Settings > Secrets and variables > Actions > New repository secret.
+          VITE_CONTACT_API_URL: ${{ secrets.VITE_CONTACT_API_URL }}
+          VITE_TURNSTILE_SITE_KEY: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
       - run: cp dist/index.html dist/404.html
       - run: sed -i 's|"/icon|"/${{ github.event.repository.name }}/icon|g; s|"/apple-touch-icon|"/${{ github.event.repository.name }}/apple-touch-icon|g' dist/site.webmanifest
       - uses: actions/upload-pages-artifact@v3

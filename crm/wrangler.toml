@@ -7,9 +7,8 @@ compatibility_date = "2024-11-01"
 # nie kasuj zmiennych ustawionych recznie w panelu Cloudflare przy kazdym wdrozeniu
 keep_vars = true
 
-# Baza zgloszen. Utworz ja raz (dane tylko w UE):
-#   npx wrangler d1 create odlewnialeniar-crm --jurisdiction eu
-# i wklej ponizej wygenerowany database_id.
+# Baza zgloszen (dane tylko w UE). database_id to placeholder: prawdziwe ID wpisuja crm/setup.ps1,
+# crm/setup.sh albo GitHub Actions. Samo "npx wrangler deploy" z placeholderem sie nie uda.
 [[d1_databases]]
 binding = "DB"
 database_name = "odlewnialeniar-crm"
@@ -21,10 +20,13 @@ database_id = "WKLEJ_ID_BAZY_PO_UTWORZENIU"
 [triggers]
 crons = ["17 3 * * *", "*/15 * * * *"]
 
+# namespace_id jest wspolny dla calego konta Cloudflare: dwa Workery z tym samym numerem dziela licznik.
+# Numery 7301-7303 sa tylko dla tego projektu.
+
 # Limit nieudanych logowan: 10 prob na minute na adres IP (wymaga wrangler >= 4.36).
 [[ratelimits]]
 name = "AUTH_LIMITER"
-namespace_id = "2002"
+namespace_id = "7301"
 
   [ratelimits.simple]
   limit = 10
@@ -33,10 +35,20 @@ namespace_id = "2002"
 # Limit licznika odwiedzin: 60 zapytan na minute na adres IP.
 [[ratelimits]]
 name = "HIT_LIMITER"
-namespace_id = "2003"
+namespace_id = "7302"
 
   [ratelimits.simple]
   limit = 60
+  period = 60
+
+# Limit formularza kontaktowego: 5 zgloszen na minute na adres IP.
+# Cloudflare przyjmuje tylko period = 10 albo 60.
+[[ratelimits]]
+name = "CONTACT_LIMITER"
+namespace_id = "7303"
+
+  [ratelimits.simple]
+  limit = 5
   period = 60
 
 [vars]
@@ -50,7 +62,11 @@ namespace_id = "2003"
 
 # SEKRETY (nigdy tutaj, tylko: npx wrangler secret put NAZWA):
 #   ADMIN_PASSWORD              haslo do panelu
-#   INGEST_TOKEN                token, ktorym formularz strony (przez edge function Supabase) wysyla zgloszenia
+#   MAKE_WEBHOOK_URL            adres webhooka scenariusza Make, ktory wysyla mail z formularza
+#   MAKE_WEBHOOK_KEY            klucz sprawdzany w tym scenariuszu (bez tych dwoch zgloszenia trafiaja tylko do CRM)
+#   TURNSTILE_SECRET_KEY        sekret widgetu Cloudflare Turnstile - captcha formularza (bez niego formularz nie dziala)
+#   INGEST_TOKEN                token dla alternatywnego/starszego zrodla zgloszen (np. Make.com),
+#                               formularz strony go nie potrzebuje - wola wprost /api/contact
 #   OPENROUTER_MANAGEMENT_KEY   klucz "Management" z OpenRouter (tylko odczyt statystyk, jesli jest chatbot)
 #   MAKE_API_TOKEN              token API Make (zakresy: scenarios:read, organizations:read), jesli uzywasz Make
 #   GOOGLE_SERVICE_ACCOUNT_KEY  JSON konta serwisowego Google (GA4 + Search Console)

@@ -20,11 +20,11 @@ let nr = 0;
 const lead = (wiek, o) => ({
   id: "demo-" + String(++nr).padStart(4, "0") + "-lead",
   created_at: iso(wiek), sent_at: iso(wiek + 40000), updated_at: iso(Math.max(0, wiek - 3 * H)),
-  phone: "", company: "", service: "", termin: "", marketing: 0, marketing_text: null, status: "nowy", value_pln: null, note: null, ...o,
+  phone: "", company: "", service: "", termin: "", marketing: 0, marketing_text: null, attachment_names: null, email_sent: 1, status: "nowy", value_pln: null, note: null, ...o,
 });
 const ZGODA = "Zgoda na informacje handlowe e-mailem, wersja z 01.10.2026";
 const LEADY = [
-  lead(40 * 60000, { name: "Adam Piotrowski", email: "adam.piotrowski@example.com", company: "AutoCzesci Piotrowski", phone: "+48 600 210 334", message: "Prosimy o wycenę odlewu obudowy Zamak 5, seria próbna ok. 500 szt. Rysunek 2D w załączniku.", termin: "jak najszybciej" }),
+  lead(40 * 60000, { name: "Adam Piotrowski", email: "adam.piotrowski@example.com", company: "AutoCzesci Piotrowski", phone: "+48 600 210 334", email_sent: 0, attachment_names: JSON.stringify(["obudowa-rys.pdf", "obudowa.step"]), message: "Prosimy o wycenę odlewu obudowy Zamak 5, seria próbna ok. 500 szt. Rysunek 2D w załączniku.", termin: "jak najszybciej" }),
   lead(2 * H, { name: "Katarzyna Wiśniewska", email: "k.wisniewska@example.com", company: "ElektroMontaż Wiśniewska", phone: "+48 512 340 118", marketing: 1, marketing_text: ZGODA, message: "Dzień dobry, szukamy dostawcy odlewów ciśnieniowych do obudów rozdzielnic. Wolumen docelowy ok. 20 000 szt./rok.", termin: "do końca listopada" }),
   lead(26 * H, { name: "Ola Nowicka", email: "ola.nowicka@example.com", message: "Czy robicie też galwanizację (chrom) na własnych odlewach? Interesuje nas wykończenie premium." }),
   lead(3 * DAY + 5 * H, { name: "Tomasz Zieliński", email: "t.zielinski@example.com", company: "ArmaTech Zieliński", phone: "+48 698 112 905", message: "Potrzebujemy komponentów do armatury łazienkowej, model 3D STEP w załączniku. Prosimy o analizę DFM." }),
@@ -52,6 +52,7 @@ function leadStats(leads, days) {
   return {
     state: "ok", total: leads.length, status, current: cur.length, previous: prev.length,
     marketing: cur.filter((l) => l.marketing).length,
+    emailFailed: leads.filter((l) => l.email_sent === 0 && l.status === "nowy").length,
     services: Object.entries(svc).map(([label, n]) => ({ label, n })).sort((a, b) => b.n - a.n).slice(0, 6),
     daily: dayList(days).map((d) => ({ d, n: perDay[d] || 0 })),
   };

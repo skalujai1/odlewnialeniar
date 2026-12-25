@@ -1,15 +1,17 @@
 /**
  * Leniar — prywatny CRM i statystyki (Cloudflare Worker + D1).
  *
- * Trasy (wszystko poza /api/lead wymaga hasla: HTTP Basic, sekret ADMIN_PASSWORD):
+ * Trasy (wszystko poza /api/contact, /api/lead i /api/hit wymaga hasla: HTTP Basic, sekret ADMIN_PASSWORD):
  *   GET  /                  panel: leady + strona (GA4/GSC) + Make + chatbot (OpenRouter)
  *   POST /leady/<id>        zmiana statusu, wartosci i notatki
  *   POST /leady/<id>/usun   usuniecie zgloszenia (np. zadanie usuniecia danych, art. 17 RODO)
  *   GET  /manifest.webmanifest, /ikona-*.png, /apple-touch-icon.png   aplikacja na telefon (publiczne)
  *   POST /uwagi/ukryj, /uwagi/przywroc   ukrycie uwagi z "Wymaga uwagi" i przywrocenie wszystkich
  *   GET  /leady.csv         eksport (kopia zapasowa, zadanie kopii danych, art. 15/20 RODO)
- *   POST /api/lead          zgloszenie z formularza strony (edge function Supabase, naglowek
- *                           Authorization: Bearer <INGEST_TOKEN>) albo z Make, jesli kiedys dojdzie
+ *   POST /api/contact       formularz kontaktowy strony, wprost z przegladarki (zobacz contact.js):
+ *                           captcha Turnstile + limit wysylek, zapis w CRM, mail przez Make
+ *   POST /api/lead          starsze/alternatywne zrodlo zgloszen (np. Make.com), naglowek
+ *                           Authorization: Bearer <INGEST_TOKEN>
  *
  * Cron: codzienna retencja zgodna z polityka prywatnosci (12 miesiecy bez kontaktu).
  * Panel nie uzywa JavaScriptu — CSP blokuje wszystkie skrypty, wiec nawet zlosliwa tresc
@@ -19,6 +21,8 @@ import { collectLeadStats, collectExternal } from "./sources.js";
 import { renderDashboard, renderMessage } from "./render.js";
 import { hit } from "./hits.js";
 import { appAsset } from "./app.js";
+import { contact } from "./contact.js";
+import { LIMITS, clip, saveLead } from "./leads.js";
 
 export const STATUSES = ["nowy", "kontakt", "oferta", "klient", "przegrany"];
 const PERIODS = [7, 30, 90];
@@ -27,9 +31,6 @@ const RETENTION_DAYS = 365;
 const RETENTION_CRON = "17 3 * * *"; /* musi byc identyczny z wrangler.toml */
 const STATS_DAYS = 760;
 const MAX_INGEST_BYTES = 64 * 1024;
-const LIMITS = { name: 120, email: 160, phone: 40, company: 160, service: 60, message: 5000, termin: 120, marketing_text: 300, note: 2000 };
-
-const clip = (v, n) => String(v ?? "").trim().slice(0, n);
 
 function headers(type, extra) {
   return {
@@ -164,30 +165,19 @@ async function ingest(request, env) {
     return json({ ok: false, skipped: "invalid email", received_fields: Object.keys(b).slice(0, 30), email_empty: !email });
   }
 
-  const marketing = /^(tak|true|1|on|yes)$/i.test(clip(b.marketing, 10)) ? 1 : 0;
-  const now = new Date().toISOString();
-  const result = await env.DB.prepare(
-    `INSERT OR IGNORE INTO leads
-       (id, created_at, sent_at, name, email, phone, company, service, message, termin, marketing, marketing_text, status, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'nowy', ?2)`
-  )
-    .bind(
-      crypto.randomUUID(),
-      now,
-      clip(b.wyslano, 40) || null,
-      clip(b.name, LIMITS.name),
-      email,
-      clip(b.phone, LIMITS.phone),
-      clip(b.company, LIMITS.company),
-      clip(b.svc ?? b.service, LIMITS.service),
-      clip(b.message, LIMITS.message),
-      clip(b.termin, LIMITS.termin),
-      marketing,
-      marketing ? clip(b.marketing_tresc ?? b.marketing_text, LIMITS.marketing_text) : null
-    )
-    .run();
-
-  const created = result.meta.changes > 0;
+  const marketing = /^(tak|true|1|on|yes)$/i.test(clip(b.marketing, 10));
+  const { created } = await saveLead(env, {
+    name: b.name,
+    email,
+    phone: b.phone,
+    company: b.company,
+    service: b.svc ?? b.service,
+    message: b.message,
+    termin: b.termin,
+    sentAt: b.wyslano,
+    marketing,
+    marketingText: b.marketing_tresc ?? b.marketing_text,
+  });
   return json({ ok: true, duplicate: !created }, created ? 201 : 200);
 }
 
@@ -204,7 +194,7 @@ async function updateLead(env, id, form) {
     .run();
 }
 
-const CSV_COLS = ["created_at", "sent_at", "status", "name", "email", "phone", "company", "service", "termin", "value_pln", "marketing", "marketing_text", "note", "message", "updated_at"];
+const CSV_COLS = ["created_at", "sent_at", "status", "name", "email", "phone", "company", "service", "termin", "value_pln", "marketing", "marketing_text", "attachment_names", "email_sent", "note", "message", "updated_at"];
 
 function csvCell(v) {
   let s = v == null ? "" : String(v);
@@ -293,6 +283,8 @@ export default {
     if (path === "/api/lead") {
       return request.method === "POST" ? ingest(request, env) : json({ error: "method" }, 405);
     }
+    /* formularz kontaktowy strony: captcha (Turnstile) + limit wysylek + zapis w CRM + mail przez Make */
+    if (path === "/api/contact") return contact(request, env);
     /* manifest i ikony aplikacji na telefon: publiczne, bez danych */
     const asset = request.method === "GET" ? appAsset(path) : null;
     if (asset) return asset;

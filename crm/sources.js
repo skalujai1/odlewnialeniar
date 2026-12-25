@@ -28,7 +28,7 @@ const settled = (r) => (r.status === "fulfilled" ? r.value : { state: "error", e
 async function leadStats(env, days) {
   const from = isoDaysAgo(days);
   const prevFrom = isoDaysAgo(days * 2);
-  const [byStatus, period, byService, byDay] = await env.DB.batch([
+  const [byStatus, period, byService, byDay, emailFailed] = await env.DB.batch([
     env.DB.prepare("SELECT status, COUNT(*) AS n, SUM(value_pln) AS value FROM leads GROUP BY status"),
     env.DB.prepare(
       `SELECT SUM(created_at >= ?1) AS cur,
@@ -41,6 +41,8 @@ async function leadStats(env, days) {
          FROM leads WHERE created_at >= ?1 GROUP BY label ORDER BY n DESC LIMIT 6`
     ).bind(from),
     env.DB.prepare("SELECT substr(created_at, 1, 10) AS d, COUNT(*) AS n FROM leads WHERE created_at >= ?1 GROUP BY d").bind(from),
+    /* tylko "nowe": po zmianie statusu wiadomo, ze ktos sie tym zajal */
+    env.DB.prepare("SELECT COUNT(*) AS n FROM leads WHERE email_sent = 0 AND status = 'nowy'"),
   ]);
 
   const status = {};
@@ -60,6 +62,7 @@ async function leadStats(env, days) {
     marketing: p.marketing || 0,
     services: byService.results,
     daily: dayList(days).map((d) => ({ d, n: perDay[d] || 0 })),
+    emailFailed: emailFailed.results[0]?.n || 0,
   };
 }
 

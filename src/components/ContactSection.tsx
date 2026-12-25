@@ -9,15 +9,17 @@ import LocationMap from "@/components/LocationMap";
 import { useToast } from "@/hooks/use-toast";
 import { z } from "zod";
 import { useLanguage } from "@/i18n";
-import HCaptcha from "@hcaptcha/react-hcaptcha";
-import { supabase } from "@/integrations/supabase/client";
+import Turnstile, { type TurnstileHandle } from "@/components/Turnstile";
 import { COMPANY } from "@/content/legal";
 import { trackQuoteClick, trackQuoteSubmit } from "@/lib/analytics";
 
-const HCAPTCHA_SITE_KEY = "b70c37cc-4966-4f92-aa66-014e118ad8a0";
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || "";
+const CONTACT_API_URL =
+  import.meta.env.VITE_CONTACT_API_URL || "https://odlewnialeniar-crm.sergiuszserafin26.workers.dev/api/contact";
 
 const ACCEPTED_FILE_TYPES = ".pdf,.step,.stp,.iges,.igs,.dwg,.dxf,.sat,.x_t,.x_b,.stl,.3mf,.obj,.png,.jpg,.jpeg";
-const MAX_FILE_SIZE = 20 * 1024 * 1024;
+// łącznie na wszystkie pliki; wynika z limitu 5 MB webhooka Make (crm/contact.js)
+const MAX_TOTAL_SIZE = 3.5 * 1024 * 1024;
 const MAX_FILES = 5;
 
 const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
@@ -44,13 +46,14 @@ const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
   });
   const [errors, setErrors] = useState<FormErrors>({});
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
+  const [missingFiles, setMissingFiles] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [marketingAccepted, setMarketingAccepted] = useState(false);
   const [privacyError, setPrivacyError] = useState<string | undefined>();
 
-  // hCaptcha
-  const captchaRef = useRef<HCaptcha | null>(null);
+  // Turnstile
+  const captchaRef = useRef<TurnstileHandle | null>(null);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaError, setCaptchaError] = useState<string | undefined>();
 
@@ -58,7 +61,12 @@ const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
     if (!e.target.files) return;
     const newFiles = Array.from(e.target.files);
     const combined = [...files, ...newFiles].slice(0, MAX_FILES);
-    const valid = combined.filter(f => f.size <= MAX_FILE_SIZE);
+    let total = 0;
+    const valid = combined.filter((f) => {
+      if (total + f.size > MAX_TOTAL_SIZE) return false;
+      total += f.size;
+      return true;
+    });
     if (valid.length < combined.length) {
       toast({ title: t("contact.toastFileTooBig"), description: t("contact.toastFileTooBigDesc") });
     }
@@ -109,28 +117,26 @@ const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
         files.map(async (f) => ({ filename: f.name, content: await fileToBase64(f) }))
       );
 
-      const { error: sendError } = await supabase.functions.invoke("send-contact-email", {
-        body: {
+      const res = await fetch(CONTACT_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           ...form,
           attachments,
-          captchaToken,
+          turnstileToken: captchaToken,
           marketing: marketingAccepted,
           marketingText: marketingAccepted ? t("contact.marketingConsent") : undefined,
-        },
+        }),
       });
-      if (sendError) {
-        toast({ title: t("contact.captchaError"), description: sendError.message, variant: "destructive" });
-        setStatus("idle");
-        captchaRef.current?.resetCaptcha();
-        setCaptchaToken(null);
-        return;
-      }
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error);
 
+      setMissingFiles(data.missingFiles === true);
       setStatus("success");
       trackQuoteSubmit();
       toast({ title: t("contact.toastTitle"), description: t("contact.toastDesc") });
     } catch {
-      setCaptchaError(t("contact.captchaError"));
+      toast({ title: t("contact.sendErrorTitle"), description: t("contact.sendErrorDesc"), variant: "destructive" });
       setStatus("idle");
       captchaRef.current?.resetCaptcha();
       setCaptchaToken(null);
@@ -269,6 +275,15 @@ const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
                   </div>
                   <h3 className="text-xl font-bold text-foreground mb-2">{t("contact.formSuccessTitle")}</h3>
                   <p className="text-muted-foreground">{t("contact.formSuccessDesc")}</p>
+                  {missingFiles && (
+                    <div className="mt-6 w-full rounded-lg border border-destructive bg-background p-4 text-left" role="alert">
+                      <p className="font-semibold text-foreground mb-1">{t("contact.missingFilesTitle")}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {t("contact.missingFilesDesc")}{" "}
+                        <a href="mailto:roman.juryk@leniar.pl" className="font-medium text-primary hover:underline">roman.juryk@leniar.pl</a>
+                      </p>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <form onSubmit={handleSubmit} className="space-y-4">
@@ -329,9 +344,9 @@ const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
 
                   <div>
                     <span className="text-sm font-medium text-foreground mb-1.5 block">{t("contact.captchaLabel")} <span className="text-destructive" aria-hidden="true">*</span></span>
-                    <HCaptcha
+                    <Turnstile
                       ref={captchaRef}
-                      sitekey={HCAPTCHA_SITE_KEY}
+                      sitekey={TURNSTILE_SITE_KEY ?? ""}
                       onVerify={(token) => { setCaptchaToken(token); setCaptchaError(undefined); }}
                       onExpire={() => setCaptchaToken(null)}
                       onError={() => { setCaptchaToken(null); setCaptchaError(t("contact.captchaError")); }}
