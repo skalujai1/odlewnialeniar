@@ -63,7 +63,7 @@ jobs:
             exit 1
           fi
           sed -i -E "s/^database_id = \"[^\"]*\"/database_id = \"$ID\"/" wrangler.toml
-          $W d1 execute odlewnialeniar-crm --remote --yes --file=schema.sql > /dev/null
+          $W d1 migrations apply odlewnialeniar-crm --remote
           $W deploy
 
       # Klucze do statystyk (Make, OpenRouter, Google): kazdy, ktory jest w sekretach repo, trafia do CRM.

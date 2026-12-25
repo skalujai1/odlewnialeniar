@@ -11,7 +11,7 @@ Prywatny panel w jednym miejscu:
 
 W CRM każde zgłoszenie ma status (Nowy → W kontakcie → Oferta wysłana → Klient / Przegrany), wartość w zł i notatkę. Jest też eksport CSV i przycisk usuwania (gdy ktoś poprosi o usunięcie danych).
 
-Osobny Cloudflare Worker (`odlewnialeniar-crm`), bez wpływu na stronę. Panel i statystyki działają na darmowych limitach Workers i D1 - formularz z załącznikami może ich wymagać przekroczyć, patrz **„Plan Workers i załączniki”** niżej.
+Osobny Cloudflare Worker (`odlewnialeniar-crm`), bez wpływu na stronę. Panel i statystyki działają na darmowych limitach Workers i D1 - większe załączniki z formularza wymagają planu płatnego, patrz **„Plan Workers i załączniki”** niżej.
 
 **Bezpieczeństwo w skrócie**
 - Hasło (HTTP Basic) jest sekretem w Cloudflare. Po 10 błędnych próbach na minutę z jednego IP panel blokuje dalsze logowanie.
@@ -19,8 +19,8 @@ Osobny Cloudflare Worker (`odlewnialeniar-crm`), bez wpływu na stronę. Panel i
 - Panel nie ma JavaScriptu, a CSP blokuje skrypty, więc treść ze zgłoszenia nie może niczego uruchomić.
 - Ma ustawione `noindex` i `no-store`.
 - Eksport CSV neutralizuje formuły Excela.
-- Formularz strony (`/api/contact`) jest chroniony captchą Cloudflare Turnstile i limitem 5 wysyłek / 10 minut na adres IP; przyjmuje zgłoszenia tylko z odlewnialeniar.pl i skalujai1.github.io. Alternatywne źródło (`/api/lead`, np. Make.com) używa osobnego tokenu, a zgłoszenia z wypełnionym `_gotcha` (boty) są odrzucane.
-- **Jeśli mail przez Resend się nie wyśle** (np. awaria Resend), zgłoszenie i tak zostaje zapisane w CRM - nic nie ginie, tylko nie przyjdzie powiadomienie na maila.
+- Formularz strony (`/api/contact`) jest chroniony captchą Cloudflare Turnstile i limitem 5 wysyłek / minutę na adres IP; przyjmuje zgłoszenia tylko z odlewnialeniar.pl i skalujai1.github.io. Alternatywne źródło (`/api/lead`, np. Make.com) używa osobnego tokenu, a zgłoszenia z wypełnionym `_gotcha` (boty) są odrzucane.
+- **Jeśli mail przez Resend się nie wyśle** (np. awaria Resend), zgłoszenie zostaje w CRM z czerwoną etykietą „mail nie wysłany” i wpisem w „Wymaga uwagi”. Załączników CRM nie przechowuje, tylko ich nazwy, więc klient widzi wtedy prośbę o dosłanie plików mailem.
 - **Retencja**: codziennie o 3:17 UTC panel usuwa zgłoszenia bez współpracy i bez zgody marketingowej, nieruszane od 12 miesięcy. Tak obiecuje polityka prywatności. Klientów i osób ze zgodą marketingową nie usuwa automatycznie.
 
 ## Najszybciej: jeden skrypt (ok. 5 minut)
@@ -45,9 +45,9 @@ Skrypt sam:
 - założy bazę w UE i tabelę;
 - wdroży panel;
 - wygeneruje hasło do panelu;
-- zapyta o klucz Resend i sekret Turnstile (wymagane, żeby formularz strony działał) oraz o klucze do statystyk. Na każde pytanie możesz nacisnąć Enter i dodać klucz później przez `bash crm/setup.sh --klucze`.
+- zapyta o klucze formularza (Resend, Turnstile) i do statystyk. Każdy możesz pominąć Enterem. Żeby dodać go później, uruchom ten sam skrypt jeszcze raz: zapyta tylko o brakujące.
 
-Na końcu wypisze **adres panelu i hasło** (skopiowane do schowka). Hasło zapisz w menedżerze haseł. Na Windows panel sam otworzy się w przeglądarce. Dalsze kroki (widget Turnstile, domena w Resend, zmienne budowania strony `VITE_CONTACT_API_URL` / `VITE_TURNSTILE_SITE_KEY`) opisuje punkt 4 niżej.
+Na końcu wypisze **adres panelu i hasło** (skopiowane do schowka). Hasło zapisz w menedżerze haseł. Na Windows panel sam otworzy się w przeglądarce. Formularz strony uruchomisz według „Krok po kroku” na końcu tego pliku.
 
 Skrypt możesz uruchamiać wielokrotnie, np. po aktualizacji kodu. Baza i zgłoszenia zostają, a hasło zmienisz flagą `--nowe-haslo`. Potrzebny jest Node.js (wersja LTS z nodejs.org).
 
@@ -62,11 +62,13 @@ Poniżej te same kroki ręcznie, gdybyś wolał bez skryptu. Komendy uruchamiaj 
 npx wrangler d1 create odlewnialeniar-crm --jurisdiction eu
 ```
 
-Skopiuj `database_id` z wyniku do `wrangler.toml`, w miejsce `WKLEJ_ID_BAZY_PO_UTWORZENIU`. Potem utwórz tabelę:
+Skopiuj `database_id` z wyniku do `wrangler.toml`, w miejsce `WKLEJ_ID_BAZY_PO_UTWORZENIU`. Bez tego `npx wrangler deploy` się nie uda (skrypt i GitHub Actions robią to same). Potem utwórz tabele:
 
 ```bash
-npx wrangler d1 execute odlewnialeniar-crm --remote --file=schema.sql
+npx wrangler d1 migrations apply odlewnialeniar-crm --remote
 ```
+
+Ta sama komenda aktualizuje istniejącą bazę: wrangler pamięta, które pliki z `migrations/` już wykonał, a zgłoszenia zostają. Zmiana tabel to zawsze nowy plik z kolejnym numerem.
 
 ## 2. Hasło do panelu
 
@@ -85,31 +87,28 @@ Adres panelu to `https://odlewnialeniar-crm.<twoja-subdomena>.workers.dev`. Przy
 
 ## 4. Formularz strony → CRM (zgłoszenia)
 
-Formularz kontaktowy na odlewnialeniar.pl wysyła dane **wprost do tego Workera** (`POST /api/contact`, patrz `contact.js`): bez pośredników, bez Supabase. Worker po kolei: sprawdza captchę Turnstile i limit wysyłek, zapisuje zgłoszenie w CRM, wysyła e-mail przez Resend. Zapis w CRM i wysyłka maila są niezależne — **jeśli Resend akurat nie odpowie, zgłoszenie i tak zostaje w CRM**, a klient i tak widzi potwierdzenie wysłania.
+Formularz wysyła dane prosto do Workera (`POST /api/contact`, plik `contact.js`). Worker po kolei: limit wysyłek, captcha Turnstile, zapis w CRM, mail przez Resend.
 
-Potrzebujesz dwóch sekretów workera:
-
-```bash
-npx wrangler secret put RESEND_API_KEY        # Resend -> API Keys -> Create API Key
-npx wrangler secret put TURNSTILE_SECRET_KEY  # Cloudflare -> Turnstile -> Twój widget -> Secret Key
-```
-
-oraz dwóch zmiennych budowania strony (ustawiane przy buildzie, nie w Cloudflare) — jako **sekrety repo w GitHubie** (Settings → Secrets and variables → Actions), bo strona buduje się w GitHub Actions (`.github/workflows/deploy-pages.yml`):
-
-| Sekret repo | Wartość |
-|---|---|
-| `VITE_CONTACT_API_URL` | `https://odlewnialeniar-crm.<twoja-subdomena>.workers.dev/api/contact` (adres z kroku 3 + `/api/contact`) |
-| `VITE_TURNSTILE_SITE_KEY` | Site Key tego samego widgetu Turnstile (jawny, nie jest sekretem, ale wygodniej trzymać go tak samo jak resztę) |
-
-Skąd wziąć widget Turnstile i klucz Resend — patrz **„Krok po kroku: Cloudflare i Resend”** na końcu tego pliku.
-
-Po ustawieniu obu sekretów workera i obu sekretów repo: wypchnij zmiany (uruchomi to oba workflowy — `Wdrozenie CRM` i `Deploy to GitHub Pages`) i wyślij testowe zgłoszenie z formularza. W panelu powinno pojawić się w sekcji „Zgłoszenia”, a na `romanjuryk@gmail.com` powinien przyjść e-mail.
+| Ustawienie | Gdzie | Gdy go brak |
+|---|---|---|
+| `TURNSTILE_SECRET_KEY` | sekret Workera | formularz nie przyjmuje zgłoszeń |
+| `RESEND_API_KEY` | sekret Workera | zgłoszenia trafiają tylko do CRM, z etykietą „mail nie wysłany” |
+| `CONTACT_FROM`, `CONTACT_TO` | `wrangler.toml`, sekcja `[vars]` | nadawca i odbiorca maila. Zmieniaj w pliku: wdrożenie nadpisuje wartości z panelu Cloudflare |
+| `CONTACT_EXTRA_ORIGINS` | zmienna w panelu Cloudflare, opcjonalna | dodatkowe adresy stron, po przecinku (np. do testów) |
+| `VITE_TURNSTILE_SITE_KEY` | sekret repo w GitHubie | captcha na stronie się nie wyświetli |
 
 ### Plan Workers i załączniki
 
-Formularz pozwala dołączyć do 5 plików, łącznie do ok. 21 MB (zakodowane w base64 to ok. 28 MB tekstu w zapytaniu) — tyle samo, co wcześniej w edge function Supabase. **Darmowy plan Cloudflare Workers ma limit 10 ms czasu CPU na zapytanie** (samo czekanie na Resend/Turnstile/D1 się nie liczy, ale przetworzenie kilkudziesięciu megabajtów tekstu w JSON-ie — już tak), co przy większych załącznikach może zostać przekroczone i zwrócić błąd 500 (`Error 1102: Worker exceeded resource limits`) zamiast wysłać zgłoszenie.
+Darmowy plan Workers daje **10 ms czasu procesora** na zapytanie. Czekanie na Resend się nie liczy, przetwarzanie plików tak. Pomiar w Node (na serwerach Cloudflare może wyjść inaczej):
 
-Jeśli zdarzają się zapytania z dużymi załącznikami (rysunki techniczne, modele STEP), włącz **plan Workers Paid (5 USD/mies.)** — Cloudflare → Workers & Pages → Plans. Podnosi limit CPU do 30 sekund, co z zapasem starcza na te załączniki. Bez tego planu formularz z małymi wiadomościami (bez załączników albo z pojedynczym niewielkim plikiem) będzie działać bez problemu — ryzyko dotyczy tylko większych/wielu załączników naraz.
+| Załączniki razem | Czas procesora |
+|---|---|
+| 0,8 MB | ok. 3 ms |
+| 2,3 MB | ok. 9 ms |
+| 5 MB | ok. 23 ms |
+| 21 MB (limit formularza) | ok. 100 ms |
+
+Bezpiecznie mieszczą się więc pliki do ok. 2 MB. Przy większych Cloudflare może przerwać zapytanie, zanim zgłoszenie trafi do CRM. Klient zobaczy wtedy błąd i adres e-mail do kontaktu. Jeśli klienci przysyłają modele STEP albo większe PDF-y, włącz **Workers Paid** (od 5 USD/mies.).
 
 ### Alternatywne źródło: Make.com (opcjonalnie, `/api/lead`)
 
@@ -164,9 +163,9 @@ Tylko jeśli na stronie pojawi się kiedyś chatbot AI oparty o OpenRouter:
 
 ## Klucze bez terminala
 
-Formularz kontaktowy potrzebuje `RESEND_API_KEY` i `TURNSTILE_SECRET_KEY` (krok 4 wyżej) — bez nich `/api/contact` odpowiada 503. Własne statystyki strony działają od razu, bez kluczy; klucze poniżej są potrzebne tylko do dodatków: Make, OpenRouter, Search Console i GA4.
+Formularz kontaktowy potrzebuje `RESEND_API_KEY` i `TURNSTILE_SECRET_KEY` (punkt 4 wyżej). Własne statystyki strony działają od razu, bez kluczy; klucze poniżej są potrzebne tylko do dodatków: Make, OpenRouter, Search Console i GA4.
 
-Najprościej dodać je jako **sekrety repo w GitHubie** (Settings → Secrets and variables → Actions → New repository secret). Automat wdrożenia sam przeniesie każdy z nich do CRM przy najbliższym wdrożeniu, czyli po pushu na `main` w ścieżce `crm/` albo po ręcznym **Actions → Wdrozenie CRM (Cloudflare) → Run workflow**:
+Najprościej dodać je jako **sekrety repo w GitHubie** (Settings → Secrets and variables → Actions → New repository secret). Automat wdrożenia sam przeniesie każdy z nich do CRM przy najbliższym wdrożeniu, czyli po pushu na `master` w ścieżce `crm/` albo po ręcznym **Actions → Wdrozenie CRM (Cloudflare) → Run workflow**:
 
 | Sekret | Skąd |
 |---|---|
@@ -209,7 +208,7 @@ Hasło wpisujesz przy pierwszym otwarciu aplikacji. Na iPhonie system może pyta
 
 ## Aktualizacje przez inne osoby (automatyczne wdrażanie)
 
-Po jednorazowej konfiguracji każdy, kto ma prawo pushowania do repo, aktualizuje panel zwykłym pushem na `main`. GitHub Actions (`.github/workflows/deploy-crm.yml`) sam wdraża zmiany z `crm/` na Cloudflare. Nikt nie musi odpalać skryptu u siebie ani logować się do Cloudflare.
+Po jednorazowej konfiguracji każdy, kto ma prawo pushowania do repo, aktualizuje panel zwykłym pushem na `master`. GitHub Actions (`.github/workflows/deploy-crm.yml`) sam wdraża zmiany z `crm/` na Cloudflare. Nikt nie musi odpalać skryptu u siebie ani logować się do Cloudflare.
 
 Jednorazowo, robi to **właściciel repo**:
 1. Cloudflare → My Profile → API Tokens → Create Token → szablon **Edit Cloudflare Workers**. Dodaj uprawnienie **Account → D1 → Edit** i w „Account Resources” zostaw tylko konto, na którym stoi CRM.
@@ -236,63 +235,60 @@ Uruchom skrypt z `-NoweHaslo` / `-NowyToken` (Windows) albo `--nowe-haslo` / `--
 | `leads.js` | wspólny zapis zgłoszenia do D1, używany przez `worker.js` (`ingest`) i `contact.js` |
 | `sources.js` | statystyki: D1, GA4/GSC (`google.js`), Make API, OpenRouter API |
 | `render.js` | HTML i CSS panelu, bez JavaScriptu |
-| `schema.sql` | tabele `leads`, `site_daily` (odwiedziny), `chat_daily` (liczniki czatu) |
+| `migrations/` | tabele bazy i ich kolejne zmiany |
 | `hits.js` | licznik odwiedzin `POST /api/hit`: normalizacja ścieżek, źródła, urządzenia, ochrona przed spamem |
 | `google.js` | JWT konta serwisowego Google + zapytania GA4/Search Console |
 | `app.js` | manifest i ikony aplikacji na telefon (logo Leniar na białym tle, zakodowane base64) |
 | `setup.sh` / `setup.ps1` | konfiguracja i wdrożenie jednym poleceniem (Mac/Linux / Windows) |
-| `worker.test.mjs` | testy (`node --test crm/worker.test.mjs`): panel, `/api/lead`, `/api/contact`, cron, CSV |
+| `*.test.mjs` | testy: `node --test crm/*.test.mjs` |
 
 ## Krok po kroku: Cloudflare i Resend
 
-Dwie rzeczy do zrobienia zanim formularz zadziała na nowym Workerze: widget Turnstile (captcha) i klucz API Resend (wysyłka maila). Oba panele są po angielsku — nazwy przycisków poniżej też.
+Do testu na stronie nic się nie zmienia: obecny formularz działa dalej. Kluczy nie wklejaj na czat ani do plików.
 
-### A. Cloudflare Turnstile (captcha)
+### A. Turnstile (captcha)
 
-1. Zaloguj się na [dash.cloudflare.com](https://dash.cloudflare.com).
-2. W menu po lewej: **Turnstile**.
-3. **Add widget** (albo **Add site**).
-4. **Widget name**: np. `odlewnialeniar.pl - formularz`.
-5. **Domains**: dodaj `odlewnialeniar.pl` i `skalujai1.github.io` (obie domeny, z których formularz jest wywoływany).
-6. **Widget mode**: zostaw domyślne (**Managed**).
-7. **Create**.
-8. Skopiuj **Site Key** (jawny) i **Secret Key** (sekret, nie wklejaj go nigdzie poza terminalem/Cloudflare).
+1. [dash.cloudflare.com](https://dash.cloudflare.com) → **Turnstile** → **Add widget**.
+2. Nazwa: `odlewnialeniar.pl - formularz`.
+3. Domeny (hostnames): `odlewnialeniar.pl`, `skalujai1.github.io` i `localhost` (tylko do testu).
+4. Tryb **Managed** → **Create**.
+5. Zachowaj **Site Key** (jawny) i **Secret Key** (sekret).
 
-### B. Resend (wysyłka maila)
+### B. Resend (mail)
 
-1. Zaloguj się na [resend.com](https://resend.com) (albo załóż konto).
-2. **Domains** → **Add Domain** → wpisz `odlewnialeniar.pl` (żeby maile szły z `kontakt@odlewnialeniar.pl`, tak jak teraz).
-3. Resend pokaże rekordy DNS (zwykle SPF/DKIM, kilka wpisów **TXT**/**CNAME**) — dodaj je u dostawcy, u którego zarządzasz DNS domeny odlewnialeniar.pl (tam, gdzie kupiono domenę albo gdzie wskazano serwery DNS). Jeśli nie wiesz, gdzie to jest, sprawdź w panelu rejestratora domeny.
-4. Poczekaj, aż status domeny w Resend zmieni się na **Verified** (zwykle kilka minut do kilku godzin, czasem do 48h).
-5. **API Keys** → **Create API Key**. **Permission**: **Sending access** wystarczy (nie potrzeba pełnego dostępu). Nazwa dowolna, np. `odlewnialeniar-crm`.
-6. Skopiuj klucz (pokazuje się tylko raz).
+1. [resend.com](https://resend.com) → **Domains**. Obecny formularz już wysyła maile przez Resend, więc zaloguj się na to samo konto: `odlewnialeniar.pl` powinno mieć tam status **Verified**.
+2. Jeśli domeny nie ma: **Add Domain**, dodaj pokazane rekordy DNS i poczekaj na **Verified**.
+3. **API Keys** → **Create API Key** → uprawnienie **Sending access**. Klucz widać tylko raz.
 
-### C. Wpisanie kluczy (tylko w terminalu / Cloudflare, nigdy na czacie)
+### C. Postawienie CRM
 
-W folderze `crm/`, zalogowany na Cloudflare (`npx wrangler login`):
+W PowerShellu (do czasu merge potrzebny jest ten branch):
 
-```bash
-npx wrangler secret put TURNSTILE_SECRET_KEY   # Secret Key z kroku A.8
-npx wrangler secret put RESEND_API_KEY         # klucz z kroku B.6
-npx wrangler deploy
+```powershell
+git clone -b contact-form-cloudflare-worker https://github.com/skalujai1/odlewnialeniar.git "$HOME\odlewnialeniar"
+cd "$HOME\odlewnialeniar"
+powershell -ExecutionPolicy Bypass -File crm\setup.ps1
 ```
 
-Albo bez terminala: Cloudflare → **Workers & Pages** → `odlewnialeniar-crm` → **Settings** → **Variables and Secrets** → **Add** → typ **Secret** → wklej nazwę i wartość → **Save and deploy** (dla każdego z dwóch osobno).
+Skrypt zakłada bazę i Workera `odlewnialeniar-crm`, innych projektów na koncie nie rusza. Wklej klucze, gdy o nie zapyta, albo pomiń Enterem i uruchom skrypt później jeszcze raz. Nie wdrażaj samym `npx wrangler deploy`: w repo jest tylko placeholder `database_id`.
 
-### D. Zmienne budowania strony (GitHub)
+### D. Test na swoim komputerze
 
-GitHub → repo `skalujai1/odlewnialeniar` → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, dwa razy:
+1. Cloudflare → **Workers & Pages** → `odlewnialeniar-crm` → **Settings** → **Variables and Secrets** → **Add**: typ **Text**, nazwa `CONTACT_EXTRA_ORIGINS`, wartość `http://localhost:8080` → **Deploy**.
+2. W folderze repo:
+   ```powershell
+   npm install
+   $env:VITE_TURNSTILE_SITE_KEY="tu wklej Site Key"
+   npx vite
+   ```
+   Jeśli skrypt wypisał adres Workera inny niż `https://odlewnialeniar-crm.sergiuszserafin26.workers.dev`, przed `npx vite` ustaw też `$env:VITE_CONTACT_API_URL="<adres>/api/contact"` i popraw adres w `src/components/ContactSection.tsx` oraz `src/lib/hits.ts`.
+3. Otwórz `http://localhost:8080/kontakt` i wyślij zgłoszenie z małym plikiem. Sprawdź panel i skrzynkę odbiorcy.
+4. Po teście usuń `CONTACT_EXTRA_ORIGINS` oraz `localhost` z widgetu.
 
-| Name | Secret |
-|---|---|
-| `VITE_CONTACT_API_URL` | `https://odlewnialeniar-crm.<twoja-subdomena>.workers.dev/api/contact` (dokładny adres z `npx wrangler deploy` w kroku C, z dopisanym `/api/contact`) |
-| `VITE_TURNSTILE_SITE_KEY` | Site Key z kroku A.8 |
+Nie uruchamiaj na tym branchu workflow **Deploy to GitHub Pages**: podmieniłby działającą stronę.
 
-### E. Test
+### E. Włączenie na stronie
 
-1. Wypchnij ten branch albo uruchom workflowy ręcznie (GitHub → **Actions** → **Wdrozenie CRM (Cloudflare)** i **Deploy to GitHub Pages** → **Run workflow**) na tym branchu, żeby zbudować stronę z nowymi zmiennymi.
-2. Otwórz zbudowaną stronę, wypełnij formularz kontaktowy, zaznacz captchę i wyślij.
-3. Sprawdź: (a) panel CRM pokazuje nowe zgłoszenie w sekcji „Zgłoszenia”, (b) na `romanjuryk@gmail.com` przyszedł e-mail.
-4. Jeśli coś nie zadziała: Cloudflare → **Workers & Pages** → `odlewnialeniar-crm` → **Logs** pokaże błąd (np. zły klucz Resend, zła domena w Turnstile).
-
-Dopiero po udanym teście warto scalić ten branch do `master` — do tego czasu obecny formularz (Supabase) na produkcji działa bez zmian.
+1. GitHub → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**: `VITE_TURNSTILE_SITE_KEY` = Site Key.
+2. Merge do `master` przebuduje `skalujai1.github.io`. Domena `odlewnialeniar.pl` jest dziś serwowana przez Lovable, więc nowy formularz pojawi się tam dopiero po przepięciu domeny albo publikacji tego kodu w Lovable.
+3. Żeby kolejne zmiany w `crm/` wdrażały się same, dodaj sekrety `CLOUDFLARE_API_TOKEN` i `CLOUDFLARE_ACCOUNT_ID` (opis wyżej, „Aktualizacje przez inne osoby”).

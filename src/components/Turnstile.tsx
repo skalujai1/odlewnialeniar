@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 
-const SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js";
+const SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 const SCRIPT_ID = "cf-turnstile-script";
 
 type TurnstileRenderOptions = {
@@ -60,7 +60,6 @@ type TurnstileProps = {
 
 /**
  * Lekki wrapper na Cloudflare Turnstile (rendering jawny, bez dodatkowej zaleznosci npm).
- * API zgodne z dawnym komponentem HCaptcha: ref.resetCaptcha(), onVerify/onExpire/onError.
  */
 const Turnstile = forwardRef<TurnstileHandle, TurnstileProps>(({ sitekey, onVerify, onExpire, onError }, ref) => {
   const containerRef = useRef<HTMLDivElement | null>(null);

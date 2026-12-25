@@ -5,17 +5,18 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import worker from "./worker.js";
 
-const SCHEMA = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+const MIGRATIONS = new URL("./migrations/", import.meta.url);
+const SCHEMA = readdirSync(MIGRATIONS).sort().map((f) => readFileSync(new URL(f, MIGRATIONS), "utf8"));
 const ORIGIN = "https://odlewnialeniar.pl";
 const ctx = { waitUntil() {} };
 
 function makeDb() {
   const db = new DatabaseSync(":memory:");
-  db.exec(SCHEMA);
+  for (const sql of SCHEMA) db.exec(sql);
 
   function exec(sql, params) {
     const isSelect = /^\s*(SELECT|WITH)\b/i.test(sql);
@@ -41,10 +42,11 @@ function makeDb() {
       async first() {
         return db.prepare(sql).get(...params) ?? null;
       },
+      exec: () => exec(sql, params),
     };
   }
 
-  return { raw: db, prepare: makeStmt };
+  return { raw: db, prepare: makeStmt, batch: async (stmts) => stmts.map((s) => s.exec()) };
 }
 
 /** Stub bindingu Rate Limiting: izolowany per-env (inaczej testy dzieliłyby limit przez wspólną
@@ -65,6 +67,8 @@ function makeEnv(overrides = {}) {
     DB: makeDb(),
     RESEND_API_KEY: "test-resend-key",
     TURNSTILE_SECRET_KEY: "test-turnstile-secret",
+    CONTACT_FROM: "Test <from@example.com>",
+    CONTACT_TO: "to@example.com",
     CONTACT_LIMITER: makeContactLimiter(),
     ...overrides,
   };
@@ -159,8 +163,8 @@ test("kontakt: GET -> 405", async () => {
 
 /* ---------- sekrety / walidacja ---------- */
 
-test("kontakt: brak RESEND_API_KEY lub TURNSTILE_SECRET_KEY -> 503", async () => {
-  const env = makeEnv({ RESEND_API_KEY: undefined });
+test("kontakt: brak TURNSTILE_SECRET_KEY -> 503", async () => {
+  const env = makeEnv({ TURNSTILE_SECRET_KEY: undefined });
   const res = await postContact(env, VALID_BODY);
   assert.equal(res.status, 503);
 });
@@ -233,6 +237,8 @@ test("kontakt: poprawne zgloszenie -> 200 success, zapisane w CRM i wyslany mail
 
   assert.equal(calls.resend.length, 1);
   const resendBody = JSON.parse(calls.resend[0].body);
+  assert.equal(resendBody.from, "Test <from@example.com>");
+  assert.deepEqual(resendBody.to, ["to@example.com"]);
   assert.equal(resendBody.reply_to, "jan.kowalski@example.com");
   assert.match(resendBody.subject, /Jan Kowalski/);
 });
@@ -294,4 +300,124 @@ test("kontakt: limit wysylek - szosta proba z tego samego IP w krotkim czasie ->
     const sixth = await postContact(env, VALID_BODY, { "CF-Connecting-IP": "9.9.9.9" });
     assert.equal(sixth.status, 429);
   });
+});
+
+/* ---------- zalaczniki: nazwy w CRM, status maila, prosba o doslanie ---------- */
+
+const basicAuth = (pass) => "Basic " + Buffer.from("admin:" + pass, "utf8").toString("base64");
+
+async function getPanel(env) {
+  return worker.fetch(
+    new Request("https://crm.example/", { headers: { Authorization: basicAuth(env.ADMIN_PASSWORD) } }),
+    env,
+    ctx
+  );
+}
+
+const WITH_ATTACHMENTS = {
+  ...VALID_BODY,
+  attachments: [
+    { filename: "rysunek.step", content: "YQ==" },
+    { filename: "specyfikacja.pdf", content: "Yg==" },
+  ],
+};
+
+const lead = (env) => env.DB.raw.prepare("SELECT * FROM leads").get();
+
+test("kontakt: mail wyslany -> nazwy zalacznikow i email_sent = 1", async () => {
+  const env = makeEnv();
+  const { impl, calls } = fakeFetch();
+  const res = await withFetch(impl, () => postContact(env, WITH_ATTACHMENTS));
+  assert.deepEqual(await res.json(), { success: true, resendFiles: false });
+  assert.equal(lead(env).email_sent, 1);
+  assert.deepEqual(JSON.parse(lead(env).attachment_names), ["rysunek.step", "specyfikacja.pdf"]);
+  assert.deepEqual(JSON.parse(calls.resend[0].body).attachments, WITH_ATTACHMENTS.attachments);
+});
+
+test("kontakt: zgloszenie jest w CRM jako niewyslane, zanim mail zacznie wychodzic", async () => {
+  const env = makeEnv();
+  const { impl } = fakeFetch();
+  let wTrakcie;
+  await withFetch(
+    (url, init) => {
+      if (String(url).includes("resend")) wTrakcie = lead(env)?.email_sent;
+      return impl(url, init);
+    },
+    () => postContact(env, WITH_ATTACHMENTS)
+  );
+  assert.equal(wTrakcie, 0);
+});
+
+test("kontakt: mail zawodzi, byly zalaczniki -> klient ma je doslac", async () => {
+  const env = makeEnv();
+  const { impl } = fakeFetch({ resendOk: false });
+  const res = await withFetch(impl, () => postContact(env, WITH_ATTACHMENTS));
+  assert.deepEqual(await res.json(), { success: true, resendFiles: true });
+  assert.equal(lead(env).email_sent, 0);
+});
+
+test("kontakt: mail zawodzi bez zalacznikow -> bez prosby o pliki", async () => {
+  const env = makeEnv();
+  const { impl } = fakeFetch({ resendOk: false });
+  const res = await withFetch(impl, () => postContact(env, VALID_BODY));
+  assert.deepEqual(await res.json(), { success: true, resendFiles: false });
+});
+
+test("kontakt: klucz Resend jeszcze niedodany -> zgloszenie w CRM, mail niewyslany", async () => {
+  const env = makeEnv({ RESEND_API_KEY: undefined });
+  const { impl, calls } = fakeFetch();
+  const res = await withFetch(impl, () => postContact(env, WITH_ATTACHMENTS));
+  assert.deepEqual(await res.json(), { success: true, resendFiles: true });
+  assert.equal(calls.resend.length, 0);
+  assert.equal(lead(env).email_sent, 0);
+});
+
+test("panel: niewyslany mail widac na liscie, w szczegolach i w Wymaga uwagi", async () => {
+  const env = makeEnv({ ADMIN_PASSWORD: "test-pass" });
+  const { impl } = fakeFetch({ resendOk: false });
+  const body = { ...WITH_ATTACHMENTS, attachments: [{ filename: "<b>rys.pdf", content: "YQ==" }] };
+  await withFetch(impl, () => postContact(env, body));
+  let html = await (await getPanel(env)).text();
+  assert.match(html, /<span class="wait bad">mail nie wysłany<\/span>/);
+  assert.match(html, /załączniki nie dotarły/);
+  assert.match(html, /bez maila z powiadomieniem/);
+  assert.match(html, /&lt;b&gt;rys\.pdf/);
+
+  env.DB.raw.exec("UPDATE leads SET status = 'kontakt'");
+  html = await (await getPanel(env)).text();
+  assert.doesNotMatch(html, /bez maila z powiadomieniem/, "po zmianie statusu uwaga znika");
+});
+
+test("panel: wyslany mail nie daje ostrzezenia", async () => {
+  const env = makeEnv({ ADMIN_PASSWORD: "test-pass" });
+  await withFetch(fakeFetch().impl, () => postContact(env, WITH_ATTACHMENTS));
+  const html = await (await getPanel(env)).text();
+  assert.match(html, /rysunek\.step, specyfikacja\.pdf/);
+  assert.doesNotMatch(html, /mail nie wysłany/);
+});
+
+test("ingest (/api/lead): status maila nie dotyczy (NULL)", async () => {
+  const env = makeEnv({ INGEST_TOKEN: "test-ingest-token" });
+  await worker.fetch(
+    new Request("https://crm.example/api/lead", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer test-ingest-token" },
+      body: JSON.stringify({ name: "Z Make", email: "zmake@example.com", message: "test" }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(lead(env).email_sent, null);
+  assert.equal(lead(env).attachment_names, null);
+});
+
+test("migracja: stara baza dostaje kolumny, a zgloszenia zostaja", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(SCHEMA[0]);
+  db.exec("INSERT INTO leads (id, created_at, name, updated_at) VALUES ('stare', 'x', 'Jan', 'x')");
+  for (const sql of SCHEMA.slice(1)) db.exec(sql);
+  const row = db.prepare("SELECT * FROM leads").get();
+  assert.equal(row.name, "Jan");
+  assert.equal(row.email_sent, null);
+  assert.equal(row.attachment_names, null);
 });

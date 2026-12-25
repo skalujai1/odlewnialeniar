@@ -62,7 +62,8 @@ db_id() {
 }
 ID="$(db_id || true)"
 if [ -z "$ID" ]; then
-  $W d1 create "$DB_NAME" --jurisdiction eu
+  # wynik przechwycony celowo: w trybie interaktywnym wrangler proponuje dopisanie drugiej bazy do wrangler.toml
+  LOG="$($W d1 create "$DB_NAME" --jurisdiction eu 2>&1)" || { echo "$LOG"; echo "Nie udalo sie utworzyc bazy $DB_NAME."; exit 1; }
   ID="$(db_id || true)"
 fi
 [ -n "$ID" ] || { echo "Nie udalo sie ustalic ID bazy $DB_NAME."; exit 1; }
@@ -70,8 +71,8 @@ fi
 sed -i.bak -E "s/^database_id = \"[^\"]*\"/database_id = \"$ID\"/" wrangler.toml && rm -f wrangler.toml.bak
 ok "baza $DB_NAME ($ID)"
 
-step "3/7 Tabela zgloszen"
-$W d1 execute "$DB_NAME" --remote --yes --file=schema.sql >/dev/null
+step "3/7 Tabele (nowa baza albo brakujace zmiany)"
+LOG="$($W d1 migrations apply "$DB_NAME" --remote 2>&1)" || { echo "$LOG"; echo "Nie udalo sie przygotowac tabel."; exit 1; }
 ok "gotowa (istniejace zgloszenia nie sa ruszane)"
 
 step "4/7 Wdrozenie panelu"
@@ -81,7 +82,8 @@ ok "wdrozono ${URL:-(adres znajdziesz w Cloudflare: Workers -> odlewnialeniar-cr
 
 EXISTING="$($W secret list --format json 2>/dev/null || echo '[]')"
 has() { printf '%s' "$EXISTING" | grep -q "\"name\": *\"$1\""; }
-put() { printf '%s' "$2" | $W secret put "$1" >/dev/null && ok "$1 zapisany"; }
+SAVED=""
+put() { printf '%s' "$2" | $W secret put "$1" >/dev/null && SAVED="$SAVED $1 " && ok "$1 zapisany"; }
 
 step "5/7 Haslo do panelu i token dla Make (opcjonalny, formularz strony go nie uzywa)"
 PASS=""; TOKEN=""
@@ -99,7 +101,7 @@ ask() { # nazwa, opis, ukryj(1/0), wzorzec (grep -E)
   put "$1" "$v"
 }
 
-step "6/7 Formularz kontaktowy: Resend i Turnstile (wymagane, zeby formularz wysylal maile)"
+step "6/7 Klucze formularza (Enter = pomin, dodasz pozniej tym samym skryptem)"
 if [ ! -t 0 ]; then
   warn "brak terminala — pomijam (dodasz pozniej: bash crm/setup.sh --klucze)"
 else
@@ -136,10 +138,11 @@ if [ -n "$PASS" ]; then
   echo "        Zapisz je w menedzerze hasel — skrypt nie pokaze go ponownie."
 fi
 echo
-echo "Formularz strony: ustaw dwa sekrety repo w GitHubie (Settings -> Secrets and variables -> Actions),"
-echo "zeby strona wiedziala, gdzie wysylac zgloszenia - patrz crm/README.md, sekcja 4 i 'Krok po kroku':"
-echo "  VITE_CONTACT_API_URL:   ${URL:-https://odlewnialeniar-crm.<twoja-subdomena>.workers.dev}/api/contact"
-echo "  VITE_TURNSTILE_SITE_KEY: Site Key z dash.cloudflare.com -> Turnstile -> Twoj widget"
+for k in TURNSTILE_SECRET_KEY RESEND_API_KEY; do
+  case "$SAVED" in *" $k "*) ;; *) has "$k" || warn "brak $k - uruchom skrypt ponownie, gdy bedziesz mial klucz" ;; esac
+done
+echo "Formularz strony: dalsze kroki (test i wlaczenie na stronie) sa w crm/README.md, 'Krok po kroku'."
+echo "  Adres formularza: ${URL:-https://odlewnialeniar-crm.<twoja-subdomena>.workers.dev}/api/contact"
 if [ -n "$TOKEN" ]; then
   echo
   echo "Make.com (opcjonalnie, /api/lead - formularz strony tego NIE uzywa):"

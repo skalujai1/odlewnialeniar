@@ -94,10 +94,10 @@ export const PrivacyPolicyContent = () => (
       <p>Twoje dane mogą być powierzane następującym kategoriom odbiorców i podprocesorów:</p>
       <ul className="list-disc pl-6 space-y-1 mt-2">
         <li>dostawca hostingu strony i infrastruktury serwerowej – <strong>Lovable (hosting strony)</strong>;</li>
-        <li>dostawca formularza kontaktowego, wewnętrznego panelu CRM i licznika odwiedzin – <strong>Cloudflare (Workers i baza danych D1, wyłącznie w regionie UE)</strong>; panel dostępny jest tylko dla upoważnionych pracowników i chroniony hasłem;</li>
+        <li>dostawca formularza kontaktowego, wewnętrznego panelu CRM i licznika odwiedzin – <strong>Cloudflare (Workers oraz baza danych D1 w regionie UE)</strong>; panel dostępny jest tylko dla upoważnionych pracowników i chroniony hasłem;</li>
         <li>dostawca poczty elektronicznej i narzędzi do wysyłki wiadomości – <strong>Resend (wysyłka wiadomości z formularza) oraz operator poczty firmowej</strong>;</li>
         <li>narzędzia analityczne i marketingowe – <strong>obecnie nie korzystamy z zewnętrznych narzędzi analitycznych ani marketingowych (ewentualne użycie Google Analytics 4 lub Google Search Console zostanie odnotowane w Polityce cookies)</strong>;</li>
-        <li>dostawca usługi ochrony przed botami (CAPTCHA) – <strong>Cloudflare Turnstile</strong>;</li>
+        <li>dostawca usługi ochrony przed botami (CAPTCHA) – <strong>Cloudflare Turnstile (Cloudflare, Inc.)</strong>;</li>
         <li>biuro rachunkowe, kancelaria prawna, podmioty świadczące usługi IT – w niezbędnym zakresie.</li>
       </ul>
     </section>
@@ -223,10 +223,10 @@ export const CookiePolicyContent = ({ openSettings }: { openSettings: () => void
               <td className="p-3">Niezbędne</td>
             </tr>
             <tr>
-              <td className="p-3 font-mono text-xs">cf_turnstile</td>
+              <td className="p-3 font-mono text-xs">Turnstile</td>
               <td className="p-3">challenges.cloudflare.com</td>
               <td className="p-3">Ochrona formularza zapytania ofertowego przed botami</td>
-              <td className="p-3">Sesja / do 30 dni</td>
+              <td className="p-3">Sesja</td>
               <td className="p-3">Niezbędne</td>
             </tr>
           </tbody>

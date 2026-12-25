@@ -4,18 +4,19 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import worker, { STATUSES } from "./worker.js";
 
-const SCHEMA = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+const MIGRATIONS = new URL("./migrations/", import.meta.url);
+const SCHEMA = readdirSync(MIGRATIONS).sort().map((f) => readFileSync(new URL(f, MIGRATIONS), "utf8"));
 const RETENTION_CRON = "17 3 * * *"; // musi byc identyczny z worker.js i wrangler.toml
 const REFRESH_CRON = "*/15 * * * *";
 
 /** Minimalny adapter D1 (prepare/bind/run/all/first/batch) nad node:sqlite. */
 function makeDb() {
   const db = new DatabaseSync(":memory:");
-  db.exec(SCHEMA);
+  for (const sql of SCHEMA) db.exec(sql);
 
   function exec(sql, params) {
     const isSelect = /^\s*(SELECT|WITH)\b/i.test(sql);

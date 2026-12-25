@@ -205,6 +205,14 @@ function attention(stats, leads, ctx) {
           (dni >= 1 ? ` · najstarsze od ${dni} ${pl(dni, "dnia", "dni", "dni")}` : ""),
       });
     }
+    if (L.emailFailed) {
+      out.push({
+        lvl: "bad",
+        key: "mail:" + L.emailFailed,
+        href: `?dni=${ctx.days}&amp;status=nowy#lista`,
+        text: `<b>${int(L.emailFailed)} ${pl(L.emailFailed, "zgłoszenie", "zgłoszenia", "zgłoszeń")}</b> bez maila z powiadomieniem, na liście: „mail nie wysłany”`,
+      });
+    }
   }
   const M = stats.make;
   if (M?.state === "ok") {
@@ -296,7 +304,7 @@ function leadsSection(s, leads, ctx) {
     ${ctx.status ? `<a class="chip" href="?dni=${ctx.days}#lista">Pokaż wszystkie</a>` : ""}<a class="chip" href="/leady.csv">${IC.download}Eksport CSV</a></div>`;
   const list = leads.length
     ? `<div class="leads">${leads.map((l) => leadRow(l, ctx, back)).join("")}</div>`
-    : `<div class="empty-box">${IC.inbox}<p>${ctx.status ? "Brak zgłoszeń z tym statusem." : "Jeszcze nie ma zgłoszeń. Pojawią się tu, gdy edge function formularza zacznie je przekazywać (crm/README.md, punkt „4. Formularz strony → CRM”)."}</p></div>`;
+    : `<div class="empty-box">${IC.inbox}<p>${ctx.status ? "Brak zgłoszeń z tym statusem." : "Jeszcze nie ma zgłoszeń. Pojawią się tu, gdy ktoś wyśle formularz na stronie (crm/README.md, punkt „4. Formularz strony → CRM”)."}</p></div>`;
 
   return top + pipe + tools + list;
 }
@@ -309,6 +317,8 @@ function leadRow(l, ctx, back) {
   const name = l.name || l.email || "Bez nazwy";
   const wiek = ctx.now - (Date.parse(l.created_at) || ctx.now);
   const czeka = l.status === "nowy" && wiek >= 86400000 ? Math.floor(wiek / 86400000) : 0;
+  const files = l.attachment_names ? JSON.parse(l.attachment_names) : [];
+  const emailFailed = l.email_sent === 0;
   const radios = ctx.statuses
     .map((k) => `<label class="rs s-${k}"><input type="radio" name="status" value="${k}"${l.status === k ? " checked" : ""}><span>${STATUS_LABEL[k]}</span></label>`)
     .join("");
@@ -318,7 +328,7 @@ function leadRow(l, ctx, back) {
     <span class="av" aria-hidden="true">${esc(initials(name))}</span>
     <span class="l-who"><b>${esc(name)}</b><small>${esc(l.company || l.email || "")}</small></span>
     <span class="l-svc">${esc(serviceLabel(l.service))}</span>
-    <span class="l-st"><span class="badge b-${esc(l.status)}">${esc(STATUS_LABEL[l.status] || l.status)}</span>${czeka ? `<span class="wait">czeka ${czeka} ${pl(czeka, "dzień", "dni", "dni")}</span>` : ""}<span class="saved">zapisano</span></span>
+    <span class="l-st"><span class="badge b-${esc(l.status)}">${esc(STATUS_LABEL[l.status] || l.status)}</span>${czeka ? `<span class="wait">czeka ${czeka} ${pl(czeka, "dzień", "dni", "dni")}</span>` : ""}${emailFailed ? `<span class="wait bad">mail nie wysłany</span>` : ""}<span class="saved">zapisano</span></span>
     <span class="l-val">${l.value_pln != null ? esc(pln(l.value_pln)) : ""}</span>
     <span class="l-when" title="${esc(when(l.created_at))}">${esc(ago(l.created_at, ctx.now))}</span>
     ${IC.chevron}
@@ -337,12 +347,17 @@ function leadRow(l, ctx, back) {
           </form>
         </details>
       </div>
+      ${emailFailed
+        ? `<div class="err">${IC.alert}<div><p class="setup-h">Mail z powiadomieniem nie został wysłany</p><p>${files.length ? "Zgłoszenie jest tylko tutaj, a <b>załączniki nie dotarły</b>. Klient zobaczył prośbę o dosłanie plików mailem. Jeśli ich nie przyśle, odezwij się do niego." : "Zgłoszenie jest tylko tutaj, w skrzynce go nie znajdziesz."}</p></div></div>`
+        : ""}
       <dl class="l-meta">
         <div><dt>E-mail</dt><dd>${l.email ? `<a href="mailto:${esc(l.email)}">${esc(l.email)}</a>` : DASH}</dd></div>
         <div><dt>Telefon</dt><dd>${tel ? `<a href="tel:${esc(tel)}">${esc(l.phone)}</a>` : DASH}</dd></div>
         <div><dt>Usługa</dt><dd>${esc(serviceLabel(l.service))}</dd></div>
         <div><dt>Termin</dt><dd>${esc(l.termin || DASH)}</dd></div>
         <div><dt>Wysłano</dt><dd>${esc(when(l.sent_at || l.created_at))}</dd></div>
+        <div><dt>Powiadomienie mailem</dt><dd>${l.email_sent == null ? DASH : emailFailed ? `<span class="no">nie wysłane</span>` : `<span class="yes">wysłane</span>`}</dd></div>
+        <div><dt>Załączniki</dt><dd>${files.length ? esc(files.join(", ")) : DASH}</dd></div>
         <div><dt>Marketing</dt><dd>${l.marketing ? `<span class="yes">zgoda</span> ${esc(l.marketing_text || "")}` : `<span class="no">brak zgody</span>, nie wysyłaj ofert handlowych`}</dd></div>
       </dl>
       <blockquote class="l-msg">${esc(l.message || "(bez treści)")}</blockquote>
@@ -800,6 +815,7 @@ body:has(#strona:target) #leady,body:has(#make:target) #leady,body:has(#chatbot:
 .b-warn{background:var(--warn-bg);color:var(--warn)}
 .b-bad{background:var(--bad-bg);color:var(--bad)}
 .wait{font:11px var(--mono);color:var(--warn);background:var(--warn-bg);border-radius:999px;padding:2px 8px;white-space:nowrap}
+.wait.bad{color:var(--bad);background:var(--bad-bg)}
 /* po zapisie Worker wraca pod #l-<id>: krotko pokazujemy "zapisano" przy tym zgloszeniu */
 .saved{display:none;font:11px var(--mono);color:var(--good);background:var(--good-bg);border-radius:999px;padding:2px 8px}
 .lead:target .saved{display:inline-block;animation:saved 4s var(--ease) forwards}

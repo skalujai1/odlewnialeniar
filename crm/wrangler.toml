@@ -7,9 +7,8 @@ compatibility_date = "2024-11-01"
 # nie kasuj zmiennych ustawionych recznie w panelu Cloudflare przy kazdym wdrozeniu
 keep_vars = true
 
-# Baza zgloszen. Utworz ja raz (dane tylko w UE):
-#   npx wrangler d1 create odlewnialeniar-crm --jurisdiction eu
-# i wklej ponizej wygenerowany database_id.
+# Baza zgloszen (dane tylko w UE). database_id to placeholder: prawdziwe ID wpisuja crm/setup.ps1,
+# crm/setup.sh albo GitHub Actions. Samo "npx wrangler deploy" z placeholderem sie nie uda.
 [[d1_databases]]
 binding = "DB"
 database_name = "odlewnialeniar-crm"
@@ -21,10 +20,13 @@ database_id = "WKLEJ_ID_BAZY_PO_UTWORZENIU"
 [triggers]
 crons = ["17 3 * * *", "*/15 * * * *"]
 
+# namespace_id jest wspolny dla calego konta Cloudflare: dwa Workery z tym samym numerem dziela licznik.
+# Numery 7301-7303 sa tylko dla tego projektu.
+
 # Limit nieudanych logowan: 10 prob na minute na adres IP (wymaga wrangler >= 4.36).
 [[ratelimits]]
 name = "AUTH_LIMITER"
-namespace_id = "2002"
+namespace_id = "7301"
 
   [ratelimits.simple]
   limit = 10
@@ -33,22 +35,28 @@ namespace_id = "2002"
 # Limit licznika odwiedzin: 60 zapytan na minute na adres IP.
 [[ratelimits]]
 name = "HIT_LIMITER"
-namespace_id = "2003"
+namespace_id = "7302"
 
   [ratelimits.simple]
   limit = 60
   period = 60
 
-# Limit formularza kontaktowego: 5 zgloszen na 10 minut na adres IP (jak w dawnej edge function Supabase).
+# Limit formularza kontaktowego: 5 zgloszen na minute na adres IP.
+# Cloudflare przyjmuje tylko period = 10 albo 60.
 [[ratelimits]]
 name = "CONTACT_LIMITER"
-namespace_id = "2004"
+namespace_id = "7303"
 
   [ratelimits.simple]
   limit = 5
-  period = 600
+  period = 60
 
 [vars]
+# Mail z formularza: nadawca (domena musi byc zweryfikowana w Resend) i odbiorca.
+# Zmieniaj tutaj, nie w panelu Cloudflare: kazde wdrozenie przywraca wartosci z tego pliku.
+CONTACT_FROM = "Formularz Odlewnia <kontakt@odlewnialeniar.pl>"
+CONTACT_TO = "romanjuryk@gmail.com"
+
 # Ponizsze uzupelnij w panelu Cloudflare (Settings -> Variables), tylko jesli uzywasz Make:
 # MAKE_ZONE = "eu1.make.com"             # region Make, z adresu webhooka (hook.eu1.make.com -> eu1.make.com)
 # MAKE_SCENARIO_IDS = "1234567"          # ID scenariuszy z adresu w Make, po przecinku
@@ -59,10 +67,11 @@ namespace_id = "2004"
 
 # SEKRETY (nigdy tutaj, tylko: npx wrangler secret put NAZWA):
 #   ADMIN_PASSWORD              haslo do panelu
-#   RESEND_API_KEY              klucz API Resend - wysylka maila z formularza kontaktowego (wymagany)
-#   TURNSTILE_SECRET_KEY        sekret widgetu Cloudflare Turnstile - captcha formularza (wymagany)
+#   RESEND_API_KEY              klucz API Resend - wysylka maila z formularza kontaktowego (bez niego zgloszenia trafiaja
+#                               tylko do CRM)
+#   TURNSTILE_SECRET_KEY        sekret widgetu Cloudflare Turnstile - captcha formularza (bez niego formularz nie dziala)
 #   INGEST_TOKEN                token dla alternatywnego/starszego zrodla zgloszen (np. Make.com),
-#                               formularz strony go nie potrzebuje - woła wprost /api/contact
+#                               formularz strony go nie potrzebuje - wola wprost /api/contact
 #   OPENROUTER_MANAGEMENT_KEY   klucz "Management" z OpenRouter (tylko odczyt statystyk, jesli jest chatbot)
 #   MAKE_API_TOKEN              token API Make (zakresy: scenarios:read, organizations:read), jesli uzywasz Make
 #   GOOGLE_SERVICE_ACCOUNT_KEY  JSON konta serwisowego Google (GA4 + Search Console)

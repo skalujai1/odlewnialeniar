@@ -27,9 +27,9 @@ jobs:
       - run: npm ci
       - run: npm run build -- --base=/${{ github.event.repository.name }}/
         env:
-          # Adres CRM Workera i site key Turnstile - jawne, nie sa sekretami (patrz .env.example),
-          # ale i tak czytane z sekretow repo zeby nie trzymac ich na stale w workflow.
-          # Ustaw jako sekrety repo: Settings > Secrets and variables > Actions > New repository secret.
+          # VITE_TURNSTILE_SITE_KEY: wymagany, jawny Site Key widgetu Turnstile.
+          # VITE_CONTACT_API_URL: opcjonalny, gdy adres Workera jest inny niz domyslny w kodzie.
+          # Settings > Secrets and variables > Actions > New repository secret.
           VITE_CONTACT_API_URL: ${{ secrets.VITE_CONTACT_API_URL }}
           VITE_TURNSTILE_SITE_KEY: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
       - run: cp dist/index.html dist/404.html

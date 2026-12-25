@@ -194,7 +194,7 @@ async function updateLead(env, id, form) {
     .run();
 }
 
-const CSV_COLS = ["created_at", "sent_at", "status", "name", "email", "phone", "company", "service", "termin", "value_pln", "marketing", "marketing_text", "note", "message", "updated_at"];
+const CSV_COLS = ["created_at", "sent_at", "status", "name", "email", "phone", "company", "service", "termin", "value_pln", "marketing", "marketing_text", "attachment_names", "email_sent", "note", "message", "updated_at"];
 
 function csvCell(v) {
   let s = v == null ? "" : String(v);
@@ -284,7 +284,7 @@ export default {
       return request.method === "POST" ? ingest(request, env) : json({ error: "method" }, 405);
     }
     /* formularz kontaktowy strony: captcha (Turnstile) + limit wysylek + zapis w CRM + mail przez Resend */
-    if (path === "/api/contact") return contact(request, env, ctx);
+    if (path === "/api/contact") return contact(request, env);
     /* manifest i ikony aplikacji na telefon: publiczne, bez danych */
     const asset = request.method === "GET" ? appAsset(path) : null;
     if (asset) return asset;

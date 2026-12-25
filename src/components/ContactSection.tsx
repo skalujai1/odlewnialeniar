@@ -13,15 +13,9 @@ import Turnstile, { type TurnstileHandle } from "@/components/Turnstile";
 import { COMPANY } from "@/content/legal";
 import { trackQuoteClick, trackQuoteSubmit } from "@/lib/analytics";
 
-const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined;
-const CONTACT_API_URL = import.meta.env.VITE_CONTACT_API_URL as string | undefined;
-
-if (import.meta.env.DEV && (!TURNSTILE_SITE_KEY || !CONTACT_API_URL)) {
-  // eslint-disable-next-line no-console
-  console.error(
-    "ContactSection: brak VITE_TURNSTILE_SITE_KEY i/lub VITE_CONTACT_API_URL w .env.local - formularz kontaktowy nie zadziala."
-  );
-}
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || "";
+const CONTACT_API_URL =
+  import.meta.env.VITE_CONTACT_API_URL || "https://odlewnialeniar-crm.sergiuszserafin26.workers.dev/api/contact";
 
 const ACCEPTED_FILE_TYPES = ".pdf,.step,.stp,.iges,.igs,.dwg,.dxf,.sat,.x_t,.x_b,.stl,.3mf,.obj,.png,.jpg,.jpeg";
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
@@ -51,6 +45,7 @@ const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
   });
   const [errors, setErrors] = useState<FormErrors>({});
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
+  const [resendFiles, setResendFiles] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [marketingAccepted, setMarketingAccepted] = useState(false);
@@ -116,7 +111,7 @@ const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
         files.map(async (f) => ({ filename: f.name, content: await fileToBase64(f) }))
       );
 
-      const res = await fetch(CONTACT_API_URL ?? "", {
+      const res = await fetch(CONTACT_API_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -127,20 +122,15 @@ const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
           marketingText: marketingAccepted ? t("contact.marketingConsent") : undefined,
         }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.success) {
-        toast({ title: t("contact.captchaError"), description: data?.error, variant: "destructive" });
-        setStatus("idle");
-        captchaRef.current?.resetCaptcha();
-        setCaptchaToken(null);
-        return;
-      }
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error);
 
+      setResendFiles(data.resendFiles === true);
       setStatus("success");
       trackQuoteSubmit();
       toast({ title: t("contact.toastTitle"), description: t("contact.toastDesc") });
     } catch {
-      setCaptchaError(t("contact.captchaError"));
+      toast({ title: t("contact.sendErrorTitle"), description: t("contact.sendErrorDesc"), variant: "destructive" });
       setStatus("idle");
       captchaRef.current?.resetCaptcha();
       setCaptchaToken(null);
@@ -279,6 +269,15 @@ const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
                   </div>
                   <h3 className="text-xl font-bold text-foreground mb-2">{t("contact.formSuccessTitle")}</h3>
                   <p className="text-muted-foreground">{t("contact.formSuccessDesc")}</p>
+                  {resendFiles && (
+                    <div className="mt-6 w-full rounded-lg border border-destructive bg-background p-4 text-left" role="alert">
+                      <p className="font-semibold text-foreground mb-1">{t("contact.resendFilesTitle")}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {t("contact.resendFilesDesc")}{" "}
+                        <a href="mailto:roman.juryk@leniar.pl" className="font-medium text-primary hover:underline">roman.juryk@leniar.pl</a>
+                      </p>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <form onSubmit={handleSubmit} className="space-y-4">

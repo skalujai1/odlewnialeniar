@@ -73,7 +73,9 @@ if (-not $env:CLOUDFLARE_ACCOUNT_ID -and $ids.Count -gt 1) {
 Step "2/7 Baza zgloszen (D1, dane tylko w UE)"
 $id = Get-DbId
 if (-not $id) {
-  Wr d1 create $DbName --jurisdiction eu
+  # wynik przechwycony celowo: w trybie interaktywnym wrangler proponuje dopisanie drugiej bazy do wrangler.toml
+  $createLog = WrText d1 create $DbName --jurisdiction eu
+  if ($LASTEXITCODE -ne 0) { Write-Host $createLog; Fail "nie udalo sie utworzyc bazy $DbName" }
   $id = Get-DbId
 }
 if (-not $id) { Fail "nie udalo sie ustalic ID bazy $DbName" }
@@ -84,9 +86,9 @@ $newToml = [regex]::Replace($toml, '(?m)^database_id = "[^"]*"', ('database_id =
 if ($newToml -ne $toml) { [IO.File]::WriteAllText($tomlPath, $newToml, (New-Object Text.UTF8Encoding $false)) }
 Ok "baza $DbName ($id)"
 
-Step "3/7 Tabela zgloszen"
-$null = WrText d1 execute $DbName --remote --yes --file=schema.sql
-if ($LASTEXITCODE -ne 0) { Fail "nie udalo sie utworzyc tabeli" }
+Step "3/7 Tabele (nowa baza albo brakujace zmiany)"
+$migrateLog = WrText d1 migrations apply $DbName --remote
+if ($LASTEXITCODE -ne 0) { Write-Host $migrateLog; Fail "nie udalo sie przygotowac tabel" }
 Ok "gotowa (istniejace zgloszenia nie sa ruszane)"
 
 Step "4/7 Wdrozenie panelu"
@@ -102,6 +104,7 @@ $j = $rawSecrets.IndexOf("[")
 if ($j -ge 0) { try { $existing = @($rawSecrets.Substring($j) | ConvertFrom-Json | ForEach-Object { $_.name }) } catch {} }
 function Has($n) { return ($existing -contains $n) }
 
+$saved = @()
 function Save-Secrets($h) {
   if ($h.Count -eq 0) { return }
   # jeden plik tymczasowy zamiast potoku: Windows PowerShell potrafi dokleic BOM do tekstu przekazanego potokiem
@@ -113,7 +116,7 @@ function Save-Secrets($h) {
   } finally {
     Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
   }
-  foreach ($k in $h.Keys) { Ok "$k zapisany" }
+  foreach ($k in $h.Keys) { $script:saved += $k; Ok "$k zapisany" }
 }
 
 $secrets = @{}
@@ -139,7 +142,7 @@ function Ask($name, $label, $hidden, $pattern) {
   $script:secrets[$name] = $v
 }
 
-Step "6/7 Formularz kontaktowy: Resend i Turnstile (wymagane, zeby formularz wysylal maile)"
+Step "6/7 Klucze formularza (Enter = pomin, dodasz pozniej tym samym skryptem)"
 Ask "RESEND_API_KEY" "Klucz API Resend (resend.com -> API Keys -> Create API Key)" $true '^\S{10,}$'
 Ask "TURNSTILE_SECRET_KEY" "Secret Key widgetu Cloudflare Turnstile (dash.cloudflare.com -> Turnstile)" $true '^\S{10,}$'
 Save-Secrets $secrets
@@ -177,10 +180,11 @@ if ($pass) {
   Write-Host "        Zapisz je w menedzerze hasel - skrypt nie pokaze go ponownie."
 }
 Write-Host ""
-Write-Host "Formularz strony: ustaw dwa sekrety repo w GitHubie (Settings -> Secrets and variables -> Actions),"
-Write-Host "zeby strona wiedziala, gdzie wysylac zgloszenia - patrz crm/README.md, sekcja 4 i 'Krok po kroku':"
-Write-Host "  VITE_CONTACT_API_URL:    $base/api/contact"
-Write-Host "  VITE_TURNSTILE_SITE_KEY: Site Key z dash.cloudflare.com -> Turnstile -> Twoj widget"
+foreach ($k in "TURNSTILE_SECRET_KEY", "RESEND_API_KEY") {
+  if (-not (Has $k) -and -not ($saved -contains $k)) { Warn "brak $k - uruchom skrypt ponownie, gdy bedziesz mial klucz" }
+}
+Write-Host "Formularz strony: dalsze kroki (test i wlaczenie na stronie) sa w crm/README.md, 'Krok po kroku'."
+Write-Host "  Adres formularza: $base/api/contact"
 if ($token) {
   Write-Host ""
   Write-Host "Make.com (opcjonalnie, /api/lead - formularz strony tego NIE uzywa):"

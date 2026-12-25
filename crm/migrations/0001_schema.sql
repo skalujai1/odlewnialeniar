@@ -1,5 +1,6 @@
--- Leniar CRM: zgloszenia z formularza kontaktowego (edge function Supabase -> POST /api/lead).
--- Wgranie:  npx wrangler d1 execute odlewnialeniar-crm --remote --file=schema.sql
+-- Leniar CRM: tabele poczatkowe. Pliki z tego folderu wgrywa "wrangler d1 migrations apply"
+-- (robia to crm/setup.ps1, crm/setup.sh i GitHub Actions). Wykonanych juz plikow nie zmieniamy:
+-- kazda zmiana tabel to nowy plik z kolejnym numerem.
 
 CREATE TABLE IF NOT EXISTS leads (
   id             TEXT PRIMARY KEY,

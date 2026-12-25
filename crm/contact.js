@@ -1,31 +1,23 @@
 /**
- * Leniar CRM — formularz kontaktowy strony (POST /api/contact), wprost z przegladarki.
+ * Leniar CRM — formularz kontaktowy strony (POST /api/contact), wprost z przegladarki
+ * (src/components/ContactSection.tsx).
  *
- * Zastepuje dawna edge function Supabase (send-contact-email): ten sam ksztalt danych z formularza
- * (zobacz src/components/ContactSection.tsx), captcha Cloudflare Turnstile zamiast hCaptcha, mail
- * nadal przez Resend. Zgloszenie trafia do bazy D1 (tabela leads) ZAWSZE, gdy walidacja i captcha
- * przejda - niezaleznie od tego, czy mail przez Resend sie uda. Jesli mail sie nie wysle, logujemy
- * blad, ale uzytkownik i tak widzi sukces: jego zapytanie jest bezpieczne w CRM.
+ * Kolejnosc ma znaczenie: najpierw zapis w CRM jako "mail niewyslany", potem mail, na koncu zmiana
+ * na "wyslany". Dzieki temu zgloszenie zostaje w CRM, nawet gdy wysylka sie urwie w polowie.
+ * Plikow nie przechowujemy, tylko ich nazwy: gdy mail nie wyjdzie, klient dostaje prosbe o doslanie.
  *
- * WAZNE o limitach darmowego planu Workers: CPU time to tylko 10 ms na zadanie (poczekanie na
- * siteverify/Resend/D1 sie NIE liczy, tylko czas faktycznego przetwarzania w V8). Parsowanie i
- * budowanie JSON-a z zalacznikami zakodowanymi w base64 (do ~28 MB) to dla V8 realna praca, ktora
- * samym rozmiarem najpewniej przekracza 10 ms. Limity ponizej (MAX_FILES, MAX_ATTACHMENT_B64) sa
- * swiadomie utrzymane takie same jak w starej edge function Supabase (ktora mial znacznie wiecej
- * czasu CPU) - formularz z duzymi zalacznikami wymaga wiec platnego planu Workers (5 USD/mies.,
- * CPU time 30 s). Patrz crm/README.md, sekcja "Plan Workers i zalaczniki".
+ * Darmowy plan Workers daje 10 ms CPU na zapytanie, a zalaczniki powyzej ok. 2 MB potrzebuja wiecej
+ * (README.md, "Plan Workers i zalaczniki").
  */
-import { saveLead } from "./leads.js";
+import { saveLead, markEmailSent } from "./leads.js";
 
 const RESEND_API_URL = "https://api.resend.com/emails";
 const TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/siteverify";
-const TO_EMAIL = "romanjuryk@gmail.com";
-const FROM_EMAIL = "Formularz Odlewnia <kontakt@odlewnialeniar.pl>";
 
 const ORIGINS = ["https://odlewnialeniar.pl", "https://www.odlewnialeniar.pl", "https://skalujai1.github.io"];
 
 const MAX_FILES = 5;
-const MAX_ATTACHMENT_B64 = 28_000_000; // ~21 MB po zdekodowaniu base64, jak w starej edge function
+const MAX_ATTACHMENT_B64 = 28_000_000; // ok. 21 MB plikow przed base64
 const MAX_BODY_BYTES = 30 * 1024 * 1024; // odrobina zapasu ponad limit zalacznikow na reszte pol JSON-a
 
 const LIMITS = { name: 100, company: 100, email: 255, phone: 40, message: 5000, filename: 255, marketingText: 500, turnstileToken: 10000 };
@@ -37,14 +29,12 @@ const escapeHtml = (s) =>
 
 const trim = (v, n) => String(v ?? "").trim().slice(0, n);
 
-/* Best-effort limit nadsylania: 5 zgloszen / 10 minut na adres IP (jak w starej edge function).
- * Naturalny binding Rate Limiting (CONTACT_LIMITER) dziala wspolnie dla wszystkich instancji workera;
- * mapa w pamieci to tylko zapasowe zabezpieczenie na czas lokalny/dev, gdy binding nie jest skonfigurowany. */
+/* 5 zgloszen na minute z jednego adresu IP. Mapa w pamieci dziala tylko bez bindingu CONTACT_LIMITER. */
 const seen = new Map();
 async function isRateLimited(env, ip) {
   if (env.CONTACT_LIMITER) return !(await env.CONTACT_LIMITER.limit({ key: "contact:" + ip })).success;
   const now = Date.now();
-  const WINDOW_MS = 10 * 60 * 1000;
+  const WINDOW_MS = 60 * 1000;
   if (seen.size > 5000) seen.clear();
   const recent = (seen.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
   recent.push(now);
@@ -139,12 +129,13 @@ function buildEmailHtml({ name, company, email, phone, message, marketing, attac
 }
 
 async function sendEmail(env, fields) {
+  if (!env.RESEND_API_KEY) throw new Error("brak sekretu RESEND_API_KEY");
   const res = await fetch(RESEND_API_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.RESEND_API_KEY}` },
     body: JSON.stringify({
-      from: FROM_EMAIL,
-      to: [TO_EMAIL],
+      from: env.CONTACT_FROM,
+      to: [env.CONTACT_TO],
       reply_to: fields.email,
       subject: `Nowe zapytanie: ${fields.name}${fields.company ? " (" + fields.company + ")" : ""}`,
       html: buildEmailHtml(fields),
@@ -157,7 +148,7 @@ async function sendEmail(env, fields) {
   }
 }
 
-export async function contact(request, env, ctx) {
+export async function contact(request, env) {
   const origin = request.headers.get("Origin") || "";
   const allowed = ORIGINS.concat(String(env.CONTACT_EXTRA_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean));
   const ok = allowed.includes(origin);
@@ -184,8 +175,8 @@ export async function contact(request, env, ctx) {
     return json({ error: "Too many requests. Please try again later." }, 429);
   }
 
-  if (!env.RESEND_API_KEY || !env.TURNSTILE_SECRET_KEY) {
-    console.error("contact: brak RESEND_API_KEY lub TURNSTILE_SECRET_KEY");
+  if (!env.TURNSTILE_SECRET_KEY) {
+    console.error("contact: brak sekretu TURNSTILE_SECRET_KEY");
     return json({ error: "Service temporarily unavailable." }, 503);
   }
 
@@ -206,22 +197,30 @@ export async function contact(request, env, ctx) {
   const captchaOk = await verifyTurnstile(env.TURNSTILE_SECRET_KEY, fields.turnstileToken, ip);
   if (!captchaOk) return json({ error: "Captcha verification failed." }, 400);
 
-  const [leadResult, emailResult] = await Promise.allSettled([
-    saveLead(env, { ...fields, sentAt: null, service: "" }),
-    sendEmail(env, fields),
-  ]);
-
-  const leadSaved = leadResult.status === "fulfilled";
-  const emailSent = emailResult.status === "fulfilled";
-
-  if (!leadSaved) console.error("contact: zapis w CRM nie powiodl sie:", leadResult.reason);
-  if (!emailSent) console.error("contact: wysylka Resend nie powiodla sie:", emailResult.reason);
-
-  if (!leadSaved && !emailSent) {
-    return json({ error: "An unexpected error occurred. Please try again or contact us directly." }, 502);
+  const attachmentNames = fields.attachments.map((a) => a.filename);
+  let leadId = null;
+  try {
+    ({ id: leadId } = await saveLead(env, { ...fields, attachmentNames, emailSent: false }));
+  } catch (e) {
+    console.error("contact: zapis w CRM nie powiodl sie:", e);
   }
 
-  // Zgloszenie jest bezpieczne (w CRM i/lub dotarlo mailem) - dla uzytkownika to sukces,
-  // nawet jesli jedna z dwoch sciezek akurat zawiodla (patrz logi powyzej).
-  return json({ success: true });
+  let emailSent = false;
+  try {
+    await sendEmail(env, fields);
+    emailSent = true;
+  } catch (e) {
+    console.error("contact: mail nie wyszedl:", e);
+  }
+
+  if (!leadId && !emailSent) return json({ error: "Sending failed." }, 502);
+
+  if (leadId && emailSent) {
+    try {
+      await markEmailSent(env, leadId);
+    } catch (e) {
+      console.error("contact: nie zapisano statusu maila:", e);
+    }
+  }
+  return json({ success: true, resendFiles: !emailSent && attachmentNames.length > 0 });
 }
