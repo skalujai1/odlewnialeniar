@@ -1,8 +1,8 @@
 import { useLanguage } from "@/i18n";
-import imgForma from "@/assets/leniar/forma-wielogniazdowa.png.asset.json";
-import imgFormaMaszyna from "@/assets/leniar/forma-w-maszynie.png.asset.json";
-import imgRawStack from "@/assets/leniar/odlewy-surowe-stos.png.asset.json";
-import imgChrome from "@/assets/leniar/detale-chromowane.png.asset.json";
+import imgForma from "@/assets/leniar/forma-wielogniazdowa.webp";
+import imgFormaMaszyna from "@/assets/leniar/forma-w-maszynie.webp";
+import imgRawStack from "@/assets/leniar/odlewy-surowe-stos.webp";
+import imgChrome from "@/assets/leniar/detale-chromowane.webp";
 
 const copy = {
   pl: {
@@ -22,7 +22,7 @@ const copy = {
   },
 } as const;
 
-const IMAGES = [imgForma.url, imgFormaMaszyna.url, imgRawStack.url, imgChrome.url];
+const IMAGES = [imgForma, imgFormaMaszyna, imgRawStack, imgChrome];
 
 const MoldsAndCastingsStrip = () => {
   const { language } = useLanguage();

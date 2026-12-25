@@ -4,36 +4,36 @@ import { Button } from "@/components/ui/button";
 import { ArrowRight, Check } from "lucide-react";
 import { useLanguage } from "@/i18n";
 
-import imgDetaleSurowe from "@/assets/leniar/detale-surowe.png.asset.json";
-import imgDetaleChrom from "@/assets/leniar/detale-chromowane.png.asset.json";
-import imgChromPol from "@/assets/leniar/chromowanie-polerowanie.png.asset.json";
-import imgWarianty from "@/assets/leniar/warianty-wykonczenia.png.asset.json";
-import imgForma from "@/assets/leniar/forma-wielogniazdowa.png.asset.json";
-import imgElektrody from "@/assets/leniar/elektrody-do-form.png.asset.json";
-import imgGalw from "@/assets/leniar/galwanizacja-chrom.png.asset.json";
-import imgPortfolio from "@/assets/leniar/portfolio-detali-zamak.png.asset.json";
-import imgWiercFrez from "@/assets/leniar/wiercenie-frezowanie.png.asset.json";
-import imgOdlewBlisko from "@/assets/leniar/odlewy-detale-blisko.png.asset.json";
-import imgOdlewStos from "@/assets/leniar/odlewy-surowe-stos.png.asset.json";
-import img24 from "@/assets/leniar/leniar-24.webp.asset.json";
-import img27 from "@/assets/leniar/leniar-27.webp.asset.json";
-import img21 from "@/assets/leniar/leniar-21.webp.asset.json";
-import img22 from "@/assets/leniar/leniar-22.webp.asset.json";
-import img12 from "@/assets/leniar/leniar-12.webp.asset.json";
-import imgBath2 from "@/assets/leniar/chromowane-akcesoria-lazienkowe-2.png.asset.json";
-import imgInHand from "@/assets/leniar/detal-surowy-w-dloni.png.asset.json";
-import imgChromeCorners from "@/assets/leniar/chromowane-narozniki.png.asset.json";
-import imgRawTech from "@/assets/leniar/detal-techniczny-surowy.png.asset.json";
-import imgChromePremium from "@/assets/leniar/chromowane-detale-premium.png.asset.json";
-import imgRawHinges from "@/assets/leniar/zawiasy-surowe-zamak.png.asset.json";
-import imgRawBodies from "@/assets/leniar/detale-korpusy-surowe.png.asset.json";
-import imgLShapes from "@/assets/leniar/precyzyjne-korpusy-l.png.asset.json";
-import imgHandlesInsert from "@/assets/leniar/uchwyty-techniczne-z-wkladka.png.asset.json";
-import imgGatesSet from "@/assets/leniar/odlewy-z-ukladem-wlewowym-zestaw.png.asset.json";
-import imgFormyWozek from "@/assets/leniar/formy-na-wozku-hala.png.asset.json";
-import imgFrechOdlewy from "@/assets/leniar/maszyna-frech-z-odlewami.png.asset.json";
-import imgSuroweL from "@/assets/leniar/surowe-l-zawiasy-zestaw.png.asset.json";
-import imgChromZawias from "@/assets/leniar/chromowany-zawias-prysznicowy.png.asset.json";
+import imgDetaleSurowe from "@/assets/leniar/detale-surowe.webp";
+import imgDetaleChrom from "@/assets/leniar/detale-chromowane.webp";
+import imgChromPol from "@/assets/leniar/chromowanie-polerowanie.webp";
+import imgWarianty from "@/assets/leniar/warianty-wykonczenia.webp";
+import imgForma from "@/assets/leniar/forma-wielogniazdowa.webp";
+import imgElektrody from "@/assets/leniar/elektrody-do-form.webp";
+import imgGalw from "@/assets/leniar/galwanizacja-chrom.webp";
+import imgPortfolio from "@/assets/leniar/portfolio-detali-zamak.webp";
+import imgWiercFrez from "@/assets/leniar/wiercenie-frezowanie.webp";
+import imgOdlewBlisko from "@/assets/leniar/odlewy-detale-blisko.webp";
+import imgOdlewStos from "@/assets/leniar/odlewy-surowe-stos.webp";
+import img24 from "@/assets/leniar/leniar-24.webp";
+import img27 from "@/assets/leniar/leniar-27.webp";
+import img21 from "@/assets/leniar/leniar-21.webp";
+import img22 from "@/assets/leniar/leniar-22.webp";
+import img12 from "@/assets/leniar/leniar-12.webp";
+import imgBath2 from "@/assets/leniar/chromowane-akcesoria-lazienkowe-2.webp";
+import imgInHand from "@/assets/leniar/detal-surowy-w-dloni.webp";
+import imgChromeCorners from "@/assets/leniar/chromowane-narozniki.webp";
+import imgRawTech from "@/assets/leniar/detal-techniczny-surowy.webp";
+import imgChromePremium from "@/assets/leniar/chromowane-detale-premium.webp";
+import imgRawHinges from "@/assets/leniar/zawiasy-surowe-zamak.webp";
+import imgRawBodies from "@/assets/leniar/detale-korpusy-surowe.webp";
+import imgLShapes from "@/assets/leniar/precyzyjne-korpusy-l.webp";
+import imgHandlesInsert from "@/assets/leniar/uchwyty-techniczne-z-wkladka.webp";
+import imgGatesSet from "@/assets/leniar/odlewy-z-ukladem-wlewowym-zestaw.webp";
+import imgFormyWozek from "@/assets/leniar/formy-na-wozku-hala.webp";
+import imgFrechOdlewy from "@/assets/leniar/maszyna-frech-z-odlewami.webp";
+import imgSuroweL from "@/assets/leniar/surowe-l-zawiasy-zestaw.webp";
+import imgChromZawias from "@/assets/leniar/chromowany-zawias-prysznicowy.webp";
 
 type Industry = {
   slug: string;
@@ -45,59 +45,59 @@ type Industry = {
 
 const imagesBySlug: Record<string, { url: string; alt: string }[]> = {
   meblarstwo: [
-    { url: imgDetaleChrom.url, alt: "Chromowane uchwyty i okucia meblowe" },
-    { url: imgChromeCorners.url, alt: "Chromowane narożniki i łączniki do systemów meblowych" },
-    { url: img24.url, alt: "Lakierowane elementy meblowe" },
+    { url: imgDetaleChrom, alt: "Chromowane uchwyty i okucia meblowe" },
+    { url: imgChromeCorners, alt: "Chromowane narożniki i łączniki do systemów meblowych" },
+    { url: img24, alt: "Lakierowane elementy meblowe" },
   ],
   stolarka: [
-    { url: imgRawHinges.url, alt: "Surowe zawiasy i komponenty stolarki z Zamak 5" },
-    { url: imgSuroweL.url, alt: "Zestaw surowych odlewów L – zawiasy i okucia stolarki" },
-    { url: imgGalw.url, alt: "Galwanicznie wykończone klamki i elementy stolarki" },
+    { url: imgRawHinges, alt: "Surowe zawiasy i komponenty stolarki z Zamak 5" },
+    { url: imgSuroweL, alt: "Zestaw surowych odlewów L – zawiasy i okucia stolarki" },
+    { url: imgGalw, alt: "Galwanicznie wykończone klamki i elementy stolarki" },
   ],
   lazienka: [
-    { url: imgChromZawias.url, alt: "Chromowany zawias prysznicowy – detal premium z Zamak po galwanizacji" },
-    { url: imgBath2.url, alt: "Chromowane akcesoria łazienkowe z odlewu ciśnieniowego" },
-    { url: imgChromePremium.url, alt: "Detale premium do armatury i wyposażenia łazienek" },
+    { url: imgChromZawias, alt: "Chromowany zawias prysznicowy – detal premium z Zamak po galwanizacji" },
+    { url: imgBath2, alt: "Chromowane akcesoria łazienkowe z odlewu ciśnieniowego" },
+    { url: imgChromePremium, alt: "Detale premium do armatury i wyposażenia łazienek" },
   ],
   automotive: [
-    { url: imgRawTech.url, alt: "Surowy detal techniczny dla automotive" },
-    { url: imgGatesSet.url, alt: "Zestaw odlewów z układem wlewowym dla produkcji seryjnej" },
-    { url: imgFrechOdlewy.url, alt: "Maszyna FRECH z paletą odlewów Zamak – produkcja seryjna komponentów" },
+    { url: imgRawTech, alt: "Surowy detal techniczny dla automotive" },
+    { url: imgGatesSet, alt: "Zestaw odlewów z układem wlewowym dla produkcji seryjnej" },
+    { url: imgFrechOdlewy, alt: "Maszyna FRECH z paletą odlewów Zamak – produkcja seryjna komponentów" },
   ],
   agd: [
-    { url: imgBath2.url, alt: "Chromowane komponenty i pokrętła do AGD" },
-    { url: imgChromePremium.url, alt: "Wykończone detale użytkowe do urządzeń AGD" },
-    { url: img27.url, alt: "Detale AGD po wykończeniu" },
+    { url: imgBath2, alt: "Chromowane komponenty i pokrętła do AGD" },
+    { url: imgChromePremium, alt: "Wykończone detale użytkowe do urządzeń AGD" },
+    { url: img27, alt: "Detale AGD po wykończeniu" },
   ],
   elektronika: [
-    { url: imgLShapes.url, alt: "Precyzyjne korpusy i obudowy w kształcie L" },
-    { url: imgSuroweL.url, alt: "Surowe odlewy L – komponenty konstrukcyjne do obudów" },
-    { url: imgRawBodies.url, alt: "Surowe korpusy i obudowy techniczne do elektroniki" },
+    { url: imgLShapes, alt: "Precyzyjne korpusy i obudowy w kształcie L" },
+    { url: imgSuroweL, alt: "Surowe odlewy L – komponenty konstrukcyjne do obudów" },
+    { url: imgRawBodies, alt: "Surowe korpusy i obudowy techniczne do elektroniki" },
   ],
   oswietlenie: [
-    { url: imgChromZawias.url, alt: "Chromowany detal techniczny – wykończenie premium opraw" },
-    { url: imgDetaleChrom.url, alt: "Chromowane elementy opraw oświetleniowych" },
-    { url: imgWarianty.url, alt: "Warianty wykończenia opraw i akcesoriów" },
+    { url: imgChromZawias, alt: "Chromowany detal techniczny – wykończenie premium opraw" },
+    { url: imgDetaleChrom, alt: "Chromowane elementy opraw oświetleniowych" },
+    { url: imgWarianty, alt: "Warianty wykończenia opraw i akcesoriów" },
   ],
   bankomaty: [
-    { url: imgSuroweL.url, alt: "Surowe odlewy L – komponenty mechaniczne do terminali i bankomatów" },
-    { url: imgLShapes.url, alt: "Precyzyjne korpusy L do obudów terminali i systemów bezpieczeństwa" },
-    { url: imgRawBodies.url, alt: "Surowe korpusy mechaniczne do urządzeń samoobsługowych" },
+    { url: imgSuroweL, alt: "Surowe odlewy L – komponenty mechaniczne do terminali i bankomatów" },
+    { url: imgLShapes, alt: "Precyzyjne korpusy L do obudów terminali i systemów bezpieczeństwa" },
+    { url: imgRawBodies, alt: "Surowe korpusy mechaniczne do urządzeń samoobsługowych" },
   ],
   medycyna: [
-    { url: img21.url, alt: "Korpusy aparatury medycznej" },
-    { url: imgDetaleChrom.url, alt: "Wykończone elementy urządzeń medycznych" },
-    { url: imgPortfolio.url, alt: "Portfolio detali dla medycyny" },
+    { url: img21, alt: "Korpusy aparatury medycznej" },
+    { url: imgDetaleChrom, alt: "Wykończone elementy urządzeń medycznych" },
+    { url: imgPortfolio, alt: "Portfolio detali dla medycyny" },
   ],
   "reklama-pos": [
-    { url: imgWarianty.url, alt: "Warianty wykończenia elementów POS" },
-    { url: img24.url, alt: "Lakierowane elementy ekspozytorów" },
-    { url: imgDetaleChrom.url, alt: "Chromowane elementy reklamowe" },
+    { url: imgWarianty, alt: "Warianty wykończenia elementów POS" },
+    { url: img24, alt: "Lakierowane elementy ekspozytorów" },
+    { url: imgDetaleChrom, alt: "Chromowane elementy reklamowe" },
   ],
   pozostale: [
-    { url: imgFormyWozek.url, alt: "Park form wielogniazdowych H13 na wózku transportowym w hali odlewni" },
-    { url: imgForma.url, alt: "Forma wielogniazdowa do produkcji seryjnej" },
-    { url: imgElektrody.url, alt: "Elektrody do form i oprzyrządowania" },
+    { url: imgFormyWozek, alt: "Park form wielogniazdowych H13 na wózku transportowym w hali odlewni" },
+    { url: imgForma, alt: "Forma wielogniazdowa do produkcji seryjnej" },
+    { url: imgElektrody, alt: "Elektrody do form i oprzyrządowania" },
   ],
 };
 

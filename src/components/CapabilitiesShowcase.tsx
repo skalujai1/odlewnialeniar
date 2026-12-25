@@ -1,23 +1,23 @@
 import { useLanguage } from "@/i18n";
-import imgInHand from "@/assets/leniar/detal-surowy-w-dloni.png.asset.json";
-import imgRawHinges from "@/assets/leniar/zawiasy-surowe-zamak.png.asset.json";
-import imgRawBodies from "@/assets/leniar/detale-korpusy-surowe.png.asset.json";
-import imgCnc from "@/assets/leniar/wiercenie-frezowanie.png.asset.json";
-import imgChrom from "@/assets/leniar/galwanizacja-chrom.png.asset.json";
-import imgChromePremium from "@/assets/leniar/chromowane-detale-premium.png.asset.json";
-import imgChromeCorners from "@/assets/leniar/chromowane-narozniki.png.asset.json";
-import imgRaw1 from "@/assets/leniar/odlew-surowy-1.png.asset.json";
+import imgInHand from "@/assets/leniar/detal-surowy-w-dloni.webp";
+import imgRawHinges from "@/assets/leniar/zawiasy-surowe-zamak.webp";
+import imgRawBodies from "@/assets/leniar/detale-korpusy-surowe.webp";
+import imgCnc from "@/assets/leniar/wiercenie-frezowanie.webp";
+import imgChrom from "@/assets/leniar/galwanizacja-chrom.webp";
+import imgChromePremium from "@/assets/leniar/chromowane-detale-premium.webp";
+import imgChromeCorners from "@/assets/leniar/chromowane-narozniki.webp";
+import imgRaw1 from "@/assets/leniar/odlew-surowy-1.webp";
 
 type CapItem = { title: string; desc: string };
 
 const IMAGES = [
-  imgInHand.url,
-  imgRawHinges.url,
-  imgRawBodies.url,
-  imgCnc.url,
-  imgChrom.url,
-  imgChromePremium.url,
-  imgChromeCorners.url,
+  imgInHand,
+  imgRawHinges,
+  imgRawBodies,
+  imgCnc,
+  imgChrom,
+  imgChromePremium,
+  imgChromeCorners,
 ];
 
 const CapabilitiesShowcase = () => {
@@ -62,7 +62,7 @@ const CapabilitiesShowcase = () => {
           <article className="rounded-lg overflow-hidden bg-background border border-border shadow-sm hover:border-primary/40 transition-colors flex flex-col h-full">
             <div className="aspect-[4/3] bg-muted overflow-hidden">
               <img
-                src={imgRaw1.url}
+                src={imgRaw1}
                 alt="Odlew surowy Zamak 5 z układem wlewowym, przed obróbką wykończeniową"
                 loading="lazy"
                 decoding="async"

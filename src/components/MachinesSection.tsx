@@ -1,6 +1,6 @@
 import maszyna1 from "@/assets/maszyna-1-new.jpg";
 import maszyna2 from "@/assets/maszyna-2-new.jpg";
-import maszyna3 from "@/assets/leniar/leniar-27.webp.asset.json";
+import maszyna3 from "@/assets/leniar/leniar-27.webp";
 import { useLanguage } from "@/i18n";
 
 const MachinesSection = () => {
@@ -9,7 +9,7 @@ const MachinesSection = () => {
   const machines = [
     { src: maszyna1, alt: t("machines.m1alt"), title: t("machines.m1title"), desc: t("machines.m1desc"), specs: tArray("machines.m1specs") },
     { src: maszyna2, alt: t("machines.m2alt"), title: t("machines.m2title"), desc: t("machines.m2desc"), specs: tArray("machines.m2specs") },
-    { src: maszyna3.url, alt: t("machines.m3alt"), title: t("machines.m3title"), desc: t("machines.m3desc"), specs: tArray("machines.m3specs") },
+    { src: maszyna3, alt: t("machines.m3alt"), title: t("machines.m3title"), desc: t("machines.m3desc"), specs: tArray("machines.m3specs") },
   ];
 
   return (

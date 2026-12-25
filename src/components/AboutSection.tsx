@@ -1,7 +1,7 @@
 import { Factory, Users, Settings, BarChart3, MapPin, Calendar, Award, TrendingUp, ShieldCheck } from "lucide-react";
 import { useLanguage } from "@/i18n";
-import zakladPhoto from "@/assets/leniar/zaklad-glogow-malopolski.jpg.asset.json";
-import biuroPhoto from "@/assets/leniar/biuro-krakow-szlak67.jpg.asset.json";
+import zakladPhoto from "@/assets/leniar/zaklad-glogow-malopolski.webp";
+import biuroPhoto from "@/assets/leniar/biuro-krakow-szlak67.webp";
 
 
 
@@ -42,7 +42,7 @@ const AboutSection = () => {
           <figure className="rounded-lg overflow-hidden border border-border bg-primary flex flex-col min-w-0 w-full">
             <div className="h-[420px] overflow-hidden bg-muted">
               <img
-                src={zakladPhoto.url}
+                src={zakladPhoto}
                 alt="Zakład produkcyjny Leniar – Głogów Małopolski"
                 className="w-full h-full object-cover"
                 loading="lazy"
@@ -62,7 +62,7 @@ const AboutSection = () => {
           <figure className="rounded-lg overflow-hidden border border-border bg-primary flex flex-col min-w-0 w-full">
             <div className="h-[420px] overflow-hidden bg-muted">
               <img
-                src={biuroPhoto.url}
+                src={biuroPhoto}
                 alt="Biuro Leniar – Kraków, ul. Szlak 67"
                 className="w-full h-full object-cover object-center"
                 loading="lazy"
