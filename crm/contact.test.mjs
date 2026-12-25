@@ -1,6 +1,6 @@
 /**
  * Testy formularza kontaktowego (POST /api/contact): captcha Turnstile, limit wysylek,
- * zapis w CRM niezalezny od wysylki maila przez Resend. node:sqlite jako D1, node:test jako runner.
+ * zapis w CRM niezalezny od wysylki maila przez Make. node:sqlite jako D1, node:test jako runner.
  * Uruchomienie: node --test crm/contact.test.mjs
  */
 import test from "node:test";
@@ -11,6 +11,7 @@ import worker from "./worker.js";
 
 const MIGRATIONS = new URL("./migrations/", import.meta.url);
 const SCHEMA = readdirSync(MIGRATIONS).sort().map((f) => readFileSync(new URL(f, MIGRATIONS), "utf8"));
+const MAKE_URL = "https://hook.example/test";
 const ORIGIN = "https://odlewnialeniar.pl";
 const ctx = { waitUntil() {} };
 
@@ -65,10 +66,9 @@ function makeContactLimiter(limit = 5) {
 function makeEnv(overrides = {}) {
   return {
     DB: makeDb(),
-    RESEND_API_KEY: "test-resend-key",
+    MAKE_WEBHOOK_URL: MAKE_URL,
+    MAKE_WEBHOOK_KEY: "test-make-key",
     TURNSTILE_SECRET_KEY: "test-turnstile-secret",
-    CONTACT_FROM: "Test <from@example.com>",
-    CONTACT_TO: "to@example.com",
     CONTACT_LIMITER: makeContactLimiter(),
     ...overrides,
   };
@@ -97,7 +97,7 @@ async function postContact(env, body, headers = {}) {
   );
 }
 
-/** Podmienia globalThis.fetch na czas wywolania fn (dla siteverify Turnstile i Resend). */
+/** Podmienia globalThis.fetch na czas wywolania fn (dla siteverify Turnstile i Make). */
 async function withFetch(impl, fn) {
   const original = globalThis.fetch;
   globalThis.fetch = impl;
@@ -108,19 +108,19 @@ async function withFetch(impl, fn) {
   }
 }
 
-function fakeFetch({ turnstileOk = true, resendOk = true } = {}) {
-  const calls = { turnstile: [], resend: [] };
+const MAKE_FAILED = () => new Response("Scenario failed to complete.", { status: 500 });
+
+function fakeFetch({ turnstileOk = true, makeResponse = () => new Response('{"ok":true}') } = {}) {
+  const calls = { turnstile: [], make: [] };
   const impl = async (url, init) => {
     const u = String(url);
     if (u.includes("challenges.cloudflare.com/turnstile")) {
       calls.turnstile.push(init);
       return new Response(JSON.stringify({ success: turnstileOk }), { status: 200 });
     }
-    if (u.includes("api.resend.com")) {
-      calls.resend.push(init);
-      return resendOk
-        ? new Response(JSON.stringify({ id: "email_123" }), { status: 200 })
-        : new Response(JSON.stringify({ message: "simulated failure" }), { status: 500 });
+    if (u === MAKE_URL) {
+      calls.make.push(init);
+      return makeResponse();
     }
     throw new Error("unexpected fetch: " + u);
   };
@@ -192,7 +192,7 @@ test("kontakt: wiecej niz 5 zalacznikow -> 400", async () => {
 
 test("kontakt: zbyt duzy laczny rozmiar zalacznikow -> 400", async () => {
   const env = makeEnv();
-  const bigContent = "a".repeat(15_000_000);
+  const bigContent = "a".repeat(2_000_000);
   const attachments = [
     { filename: "a.pdf", content: bigContent },
     { filename: "b.pdf", content: bigContent },
@@ -215,7 +215,7 @@ test("kontakt: captcha nie przechodzi -> 400, nic w CRM, mail nie wyslany", asyn
   const { impl, calls } = fakeFetch({ turnstileOk: false });
   const res = await withFetch(impl, () => postContact(env, VALID_BODY));
   assert.equal(res.status, 400);
-  assert.equal(calls.resend.length, 0, "Resend nie powinien byc wywolany, gdy captcha zawodzi");
+  assert.equal(calls.make.length, 0, "Make nie powinien byc wywolany, gdy captcha zawodzi");
   const { count } = env.DB.raw.prepare("SELECT COUNT(*) AS count FROM leads").get();
   assert.equal(count, 0);
 });
@@ -235,12 +235,17 @@ test("kontakt: poprawne zgloszenie -> 200 success, zapisane w CRM i wyslany mail
   assert.equal(row.name, "Jan Kowalski");
   assert.equal(row.status, "nowy");
 
-  assert.equal(calls.resend.length, 1);
-  const resendBody = JSON.parse(calls.resend[0].body);
-  assert.equal(resendBody.from, "Test <from@example.com>");
-  assert.deepEqual(resendBody.to, ["to@example.com"]);
-  assert.equal(resendBody.reply_to, "jan.kowalski@example.com");
-  assert.match(resendBody.subject, /Jan Kowalski/);
+  assert.equal(calls.make.length, 1);
+  assert.deepEqual(JSON.parse(calls.make[0].body), {
+    key: "test-make-key",
+    name: "Jan Kowalski",
+    company: "Kowalski Sp. z o.o.",
+    email: "jan.kowalski@example.com",
+    phone: "123456789",
+    message: "Prośba o wycenę odlewu Zamak 5.",
+    marketing: false,
+    attachments: [],
+  });
 });
 
 test("kontakt: zgoda marketingowa zapisywana w CRM", async () => {
@@ -254,11 +259,11 @@ test("kontakt: zgoda marketingowa zapisywana w CRM", async () => {
   assert.equal(row.marketing_text, "Wyrażam zgodę na informacje handlowe.");
 });
 
-/* ---------- odpornosc: Resend albo CRM moga zawiesc osobno ---------- */
+/* ---------- odpornosc: Make albo CRM moga zawiesc osobno ---------- */
 
-test("kontakt: Resend zawodzi -> zgloszenie i tak zostaje w CRM, odpowiedz to sukces", async () => {
+test("kontakt: Make zawodzi -> zgloszenie i tak zostaje w CRM, odpowiedz to sukces", async () => {
   const env = makeEnv();
-  const { impl } = fakeFetch({ resendOk: false });
+  const { impl } = fakeFetch({ makeResponse: MAKE_FAILED });
   const res = await withFetch(impl, () => postContact(env, VALID_BODY));
   assert.equal(res.status, 200);
   const data = await res.json();
@@ -276,13 +281,13 @@ test("kontakt: zapis w CRM zawodzi, ale mail wychodzi -> odpowiedz to sukces", a
   assert.equal(res.status, 200);
   const data = await res.json();
   assert.equal(data.success, true);
-  assert.equal(calls.resend.length, 1, "mail powinien mimo to pojsc");
+  assert.equal(calls.make.length, 1, "mail powinien mimo to pojsc");
 });
 
-test("kontakt: i CRM, i Resend zawodza -> 502", async () => {
+test("kontakt: i CRM, i Make zawodza -> 502", async () => {
   const env = makeEnv();
   env.DB.raw.exec("DROP TABLE leads");
-  const { impl } = fakeFetch({ resendOk: false });
+  const { impl } = fakeFetch({ makeResponse: MAKE_FAILED });
   const res = await withFetch(impl, () => postContact(env, VALID_BODY));
   assert.equal(res.status, 502);
 });
@@ -328,10 +333,10 @@ test("kontakt: mail wyslany -> nazwy zalacznikow i email_sent = 1", async () => 
   const env = makeEnv();
   const { impl, calls } = fakeFetch();
   const res = await withFetch(impl, () => postContact(env, WITH_ATTACHMENTS));
-  assert.deepEqual(await res.json(), { success: true, resendFiles: false });
+  assert.deepEqual(await res.json(), { success: true, missingFiles: false });
   assert.equal(lead(env).email_sent, 1);
   assert.deepEqual(JSON.parse(lead(env).attachment_names), ["rysunek.step", "specyfikacja.pdf"]);
-  assert.deepEqual(JSON.parse(calls.resend[0].body).attachments, WITH_ATTACHMENTS.attachments);
+  assert.deepEqual(JSON.parse(calls.make[0].body).attachments, WITH_ATTACHMENTS.attachments);
 });
 
 test("kontakt: zgloszenie jest w CRM jako niewyslane, zanim mail zacznie wychodzic", async () => {
@@ -340,7 +345,7 @@ test("kontakt: zgloszenie jest w CRM jako niewyslane, zanim mail zacznie wychodz
   let wTrakcie;
   await withFetch(
     (url, init) => {
-      if (String(url).includes("resend")) wTrakcie = lead(env)?.email_sent;
+      if (String(url) === MAKE_URL) wTrakcie = lead(env)?.email_sent;
       return impl(url, init);
     },
     () => postContact(env, WITH_ATTACHMENTS)
@@ -350,31 +355,31 @@ test("kontakt: zgloszenie jest w CRM jako niewyslane, zanim mail zacznie wychodz
 
 test("kontakt: mail zawodzi, byly zalaczniki -> klient ma je doslac", async () => {
   const env = makeEnv();
-  const { impl } = fakeFetch({ resendOk: false });
+  const { impl } = fakeFetch({ makeResponse: MAKE_FAILED });
   const res = await withFetch(impl, () => postContact(env, WITH_ATTACHMENTS));
-  assert.deepEqual(await res.json(), { success: true, resendFiles: true });
+  assert.deepEqual(await res.json(), { success: true, missingFiles: true });
   assert.equal(lead(env).email_sent, 0);
 });
 
 test("kontakt: mail zawodzi bez zalacznikow -> bez prosby o pliki", async () => {
   const env = makeEnv();
-  const { impl } = fakeFetch({ resendOk: false });
+  const { impl } = fakeFetch({ makeResponse: MAKE_FAILED });
   const res = await withFetch(impl, () => postContact(env, VALID_BODY));
-  assert.deepEqual(await res.json(), { success: true, resendFiles: false });
+  assert.deepEqual(await res.json(), { success: true, missingFiles: false });
 });
 
-test("kontakt: klucz Resend jeszcze niedodany -> zgloszenie w CRM, mail niewyslany", async () => {
-  const env = makeEnv({ RESEND_API_KEY: undefined });
+test("kontakt: webhook Make jeszcze niedodany -> zgloszenie w CRM, mail niewyslany", async () => {
+  const env = makeEnv({ MAKE_WEBHOOK_URL: undefined });
   const { impl, calls } = fakeFetch();
   const res = await withFetch(impl, () => postContact(env, WITH_ATTACHMENTS));
-  assert.deepEqual(await res.json(), { success: true, resendFiles: true });
-  assert.equal(calls.resend.length, 0);
+  assert.deepEqual(await res.json(), { success: true, missingFiles: true });
+  assert.equal(calls.make.length, 0);
   assert.equal(lead(env).email_sent, 0);
 });
 
 test("panel: niewyslany mail widac na liscie, w szczegolach i w Wymaga uwagi", async () => {
   const env = makeEnv({ ADMIN_PASSWORD: "test-pass" });
-  const { impl } = fakeFetch({ resendOk: false });
+  const { impl } = fakeFetch({ makeResponse: MAKE_FAILED });
   const body = { ...WITH_ATTACHMENTS, attachments: [{ filename: "<b>rys.pdf", content: "YQ==" }] };
   await withFetch(impl, () => postContact(env, body));
   let html = await (await getPanel(env)).text();
@@ -420,4 +425,55 @@ test("migracja: stara baza dostaje kolumny, a zgloszenia zostaja", () => {
   assert.equal(row.name, "Jan");
   assert.equal(row.email_sent, null);
   assert.equal(row.attachment_names, null);
+});
+
+test("kontakt: tylko 200 i {\"ok\":true} z Make znaczy wyslany", async () => {
+  const odpowiedzi = [
+    [200, '{"ok":true}', 1],
+    [200, "Accepted", 0],
+    [200, '{"ok":false}', 0],
+    [200, '{"ok":"true"}', 0],
+    [200, "null", 0],
+    [201, '{"ok":true}', 0],
+    [500, '{"ok":true}', 0],
+  ];
+  for (const [status, body, expected] of odpowiedzi) {
+    const env = makeEnv();
+    const { impl } = fakeFetch({ makeResponse: () => new Response(body, { status }) });
+    const res = await withFetch(impl, () => postContact(env, VALID_BODY));
+    assert.equal((await res.json()).success, true);
+    assert.equal(lead(env).email_sent, expected, `${status} ${body}`);
+  }
+});
+
+test("kontakt: Make nie odpowiada w 30 s -> mail niewyslany, zgloszenie zostaje", async (t) => {
+  const env = makeEnv();
+  let limit;
+  t.mock.method(AbortSignal, "timeout", (ms) => {
+    limit = ms;
+    return AbortSignal.abort(new DOMException("timeout", "TimeoutError"));
+  });
+  const { impl } = fakeFetch();
+  const res = await withFetch(
+    async (url, init) => {
+      const r = await impl(url, init);
+      init.signal?.throwIfAborted();
+      return r;
+    },
+    () => postContact(env, WITH_ATTACHMENTS)
+  );
+  assert.equal(limit, 30_000);
+  assert.deepEqual(await res.json(), { success: true, missingFiles: true });
+  assert.equal(lead(env).email_sent, 0);
+});
+
+test("kontakt: najwieksze zgloszenie ze strony miesci sie w 5 MB webhooka Make", async () => {
+  const env = makeEnv();
+  const { impl, calls } = fakeFetch();
+  const base64 = (bytes) => "A".repeat(4 * Math.ceil(bytes / 3));
+  const attachments = Array.from({ length: 5 }, (_, i) => ({ filename: i + "ż".repeat(250), content: base64((3.5 * 1024 * 1024) / 5) }));
+  const body = { ...VALID_BODY, message: "\u0001".repeat(5000), attachments };
+  const res = await withFetch(impl, () => postContact(env, body));
+  assert.equal(res.status, 200);
+  assert.ok(Buffer.byteLength(calls.make[0].body) <= 5_242_880);
 });

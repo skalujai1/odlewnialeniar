@@ -1,7 +1,7 @@
 # odlewnialeniar.pl CRM - jednorazowa konfiguracja i wdrozenie (Windows PowerShell).
 #
 #   powershell -ExecutionPolicy Bypass -File crm\setup.ps1              # pierwsze uruchomienie albo aktualizacja kodu
-#   powershell -ExecutionPolicy Bypass -File crm\setup.ps1 -Klucze      # zapytaj ponownie o Resend/Turnstile i o wszystkie klucze do statystyk
+#   powershell -ExecutionPolicy Bypass -File crm\setup.ps1 -Klucze      # zapytaj ponownie o Make, Turnstile i o wszystkie klucze do statystyk
 #   powershell -ExecutionPolicy Bypass -File crm\setup.ps1 -NoweHaslo   # wygeneruj nowe haslo do panelu
 #   powershell -ExecutionPolicy Bypass -File crm\setup.ps1 -NowyToken   # nowy token dla Make (/api/lead - formularz strony go nie uzywa)
 #
@@ -143,7 +143,8 @@ function Ask($name, $label, $hidden, $pattern) {
 }
 
 Step "6/7 Klucze formularza (Enter = pomin, dodasz pozniej tym samym skryptem)"
-Ask "RESEND_API_KEY" "Klucz API Resend (resend.com -> API Keys -> Create API Key)" $true '^\S{10,}$'
+Ask "MAKE_WEBHOOK_URL" "Adres webhooka z Make (https://hook...)" $true '^https://hook\.\S+/\S+$'
+Ask "MAKE_WEBHOOK_KEY" "Klucz webhooka (ten sam, ktory sprawdza scenariusz w Make)" $true '^\S{10,}$'
 Ask "TURNSTILE_SECRET_KEY" "Secret Key widgetu Cloudflare Turnstile (dash.cloudflare.com -> Turnstile)" $true '^\S{10,}$'
 Save-Secrets $secrets
 $secrets = @{}
@@ -180,7 +181,7 @@ if ($pass) {
   Write-Host "        Zapisz je w menedzerze hasel - skrypt nie pokaze go ponownie."
 }
 Write-Host ""
-foreach ($k in "TURNSTILE_SECRET_KEY", "RESEND_API_KEY") {
+foreach ($k in "TURNSTILE_SECRET_KEY", "MAKE_WEBHOOK_URL", "MAKE_WEBHOOK_KEY") {
   if (-not (Has $k) -and -not ($saved -contains $k)) { Warn "brak $k - uruchom skrypt ponownie, gdy bedziesz mial klucz" }
 }
 Write-Host "Formularz strony: dalsze kroki (test i wlaczenie na stronie) sa w crm/README.md, 'Krok po kroku'."

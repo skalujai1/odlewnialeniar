@@ -4,7 +4,7 @@ Prywatny panel w jednym miejscu:
 
 | Sekcja | Skąd dane |
 |---|---|
-| **Zgłoszenia (CRM)** | formularz na stronie → wprost `POST /api/contact` na tym samym Workerze (captcha Turnstile, limit wysyłek, mail przez Resend) → baza D1 (w UE); `POST /api/lead` zostaje jako alternatywne źródło (np. Make.com) |
+| **Zgłoszenia (CRM)** | formularz na stronie → wprost `POST /api/contact` na tym samym Workerze (captcha Turnstile, limit wysyłek, mail przez Make) → baza D1 (w UE); `POST /api/lead` zostaje jako alternatywne źródło (np. Make.com) |
 | **Strona** | własny licznik odwiedzin bez cookies (`src/lib/hits.ts` w repo głównym → `POST /api/hit` → baza D1); opcjonalnie Search Console i GA4 |
 | **Automatyzacje** | opcjonalnie, jeśli kiedyś dojdzie Make.com: uruchomienia, błędy, operacje, limit planu |
 | **Chatbot** | opcjonalnie, jeśli kiedyś powstanie chatbot: rozmowy, awarie; koszty z OpenRouter |
@@ -20,7 +20,7 @@ Osobny Cloudflare Worker (`odlewnialeniar-crm`), bez wpływu na stronę. Panel i
 - Ma ustawione `noindex` i `no-store`.
 - Eksport CSV neutralizuje formuły Excela.
 - Formularz strony (`/api/contact`) jest chroniony captchą Cloudflare Turnstile i limitem 5 wysyłek / minutę na adres IP; przyjmuje zgłoszenia tylko z odlewnialeniar.pl i skalujai1.github.io. Alternatywne źródło (`/api/lead`, np. Make.com) używa osobnego tokenu, a zgłoszenia z wypełnionym `_gotcha` (boty) są odrzucane.
-- **Jeśli mail przez Resend się nie wyśle** (np. awaria Resend), zgłoszenie zostaje w CRM z czerwoną etykietą „mail nie wysłany” i wpisem w „Wymaga uwagi”. Załączników CRM nie przechowuje, tylko ich nazwy, więc klient widzi wtedy prośbę o dosłanie plików mailem.
+- **Jeśli mail się nie wyśle** (np. scenariusz w Make jest wyłączony), zgłoszenie zostaje w CRM z czerwoną etykietą „mail nie wysłany” i wpisem w „Wymaga uwagi”. Załączników CRM nie przechowuje, tylko ich nazwy, więc klient widzi wtedy prośbę o dosłanie plików mailem.
 - **Retencja**: codziennie o 3:17 UTC panel usuwa zgłoszenia bez współpracy i bez zgody marketingowej, nieruszane od 12 miesięcy. Tak obiecuje polityka prywatności. Klientów i osób ze zgodą marketingową nie usuwa automatycznie.
 
 ## Najszybciej: jeden skrypt (ok. 5 minut)
@@ -45,7 +45,7 @@ Skrypt sam:
 - założy bazę w UE i tabelę;
 - wdroży panel;
 - wygeneruje hasło do panelu;
-- zapyta o klucze formularza (Resend, Turnstile) i do statystyk. Każdy możesz pominąć Enterem. Żeby dodać go później, uruchom ten sam skrypt jeszcze raz: zapyta tylko o brakujące.
+- zapyta o klucze formularza (webhook Make, Turnstile) i do statystyk. Każdy możesz pominąć Enterem. Żeby dodać go później, uruchom ten sam skrypt jeszcze raz: zapyta tylko o brakujące.
 
 Na końcu wypisze **adres panelu i hasło** (skopiowane do schowka). Hasło zapisz w menedżerze haseł. Na Windows panel sam otworzy się w przeglądarce. Formularz strony uruchomisz według „Krok po kroku” na końcu tego pliku.
 
@@ -87,32 +87,32 @@ Adres panelu to `https://odlewnialeniar-crm.<twoja-subdomena>.workers.dev`. Przy
 
 ## 4. Formularz strony → CRM (zgłoszenia)
 
-Formularz wysyła dane prosto do Workera (`POST /api/contact`, plik `contact.js`). Worker po kolei: limit wysyłek, captcha Turnstile, zapis w CRM, mail przez Resend.
+Formularz wysyła dane prosto do Workera (`POST /api/contact`, plik `contact.js`). Worker po kolei: limit wysyłek, captcha Turnstile, zapis w CRM, mail przez webhook Make.
 
 | Ustawienie | Gdzie | Gdy go brak |
 |---|---|---|
 | `TURNSTILE_SECRET_KEY` | sekret Workera | formularz nie przyjmuje zgłoszeń |
-| `RESEND_API_KEY` | sekret Workera | zgłoszenia trafiają tylko do CRM, z etykietą „mail nie wysłany” |
-| `CONTACT_FROM`, `CONTACT_TO` | `wrangler.toml`, sekcja `[vars]` | nadawca i odbiorca maila. Zmieniaj w pliku: wdrożenie nadpisuje wartości z panelu Cloudflare |
+| `MAKE_WEBHOOK_URL`, `MAKE_WEBHOOK_KEY` | sekrety Workera | zgłoszenia trafiają tylko do CRM, z etykietą „mail nie wysłany” |
 | `CONTACT_EXTRA_ORIGINS` | zmienna w panelu Cloudflare, opcjonalna | dodatkowe adresy stron, po przecinku (np. do testów) |
 | `VITE_TURNSTILE_SITE_KEY` | sekret repo w GitHubie | captcha na stronie się nie wyświetli |
 
 ### Plan Workers i załączniki
 
-Darmowy plan Workers daje **10 ms czasu procesora** na zapytanie. Czekanie na Resend się nie liczy, przetwarzanie plików tak. Pomiar w Node (na serwerach Cloudflare może wyjść inaczej):
+Darmowy plan Workers daje **10 ms czasu procesora** na zapytanie. Czekanie na Make się nie liczy, przetwarzanie plików tak. Pomiar w Node (na serwerach Cloudflare może wyjść inaczej):
 
 | Załączniki razem | Czas procesora |
 |---|---|
-| 0,8 MB | ok. 3 ms |
-| 2,3 MB | ok. 9 ms |
-| 5 MB | ok. 23 ms |
-| 21 MB (limit formularza) | ok. 100 ms |
+| 1 MB | ok. 5 ms |
+| 2 MB | ok. 7 ms |
+| 3,5 MB (limit formularza) | ok. 12 ms |
 
-Bezpiecznie mieszczą się więc pliki do ok. 2 MB. Przy większych Cloudflare może przerwać zapytanie, zanim zgłoszenie trafi do CRM. Klient zobaczy wtedy błąd i adres e-mail do kontaktu. Jeśli klienci przysyłają modele STEP albo większe PDF-y, włącz **Workers Paid** (od 5 USD/mies.).
+Bezpiecznie mieszczą się więc pliki do ok. 2 MB. Przy większych Cloudflare może przerwać zapytanie, zanim zgłoszenie trafi do CRM. Klient zobaczy wtedy błąd i adres e-mail do kontaktu. Jeśli to się zdarza, włącz **Workers Paid** (od 5 USD/mies.).
+
+Limit 3,5 MB na wszystkie pliki razem wynika z Make: webhook przyjmuje najwyżej 5 MB w każdym planie, a base64 powiększa pliki o jedną trzecią. Większe pliki klient wysyła mailem, strona o tym informuje.
 
 ### Alternatywne źródło: Make.com (opcjonalnie, `/api/lead`)
 
-`/api/lead` to starsza, osobna trasa na wypadek, gdyby kiedyś zgłoszenia miały iść przez Make.com zamiast wprost z formularza. Wymaga własnego tokenu:
+`/api/lead` to osobna trasa na zgłoszenia z innych źródeł niż formularz strony. Nie ma związku z webhookiem, który wysyła maile. Wymaga własnego tokenu:
 
 ```bash
 npx wrangler secret put INGEST_TOKEN
@@ -163,13 +163,13 @@ Tylko jeśli na stronie pojawi się kiedyś chatbot AI oparty o OpenRouter:
 
 ## Klucze bez terminala
 
-Formularz kontaktowy potrzebuje `RESEND_API_KEY` i `TURNSTILE_SECRET_KEY` (punkt 4 wyżej). Własne statystyki strony działają od razu, bez kluczy; klucze poniżej są potrzebne tylko do dodatków: Make, OpenRouter, Search Console i GA4.
+Formularz kontaktowy potrzebuje `TURNSTILE_SECRET_KEY`, `MAKE_WEBHOOK_URL` i `MAKE_WEBHOOK_KEY` (punkt 4 wyżej). Własne statystyki strony działają od razu, bez kluczy; klucze poniżej są potrzebne tylko do dodatków: Make, OpenRouter, Search Console i GA4.
 
 Najprościej dodać je jako **sekrety repo w GitHubie** (Settings → Secrets and variables → Actions → New repository secret). Automat wdrożenia sam przeniesie każdy z nich do CRM przy najbliższym wdrożeniu, czyli po pushu na `master` w ścieżce `crm/` albo po ręcznym **Actions → Wdrozenie CRM (Cloudflare) → Run workflow**:
 
 | Sekret | Skąd |
 |---|---|
-| `RESEND_API_KEY` | Resend → API Keys → Create API Key (dla CRM Workera, nie dla strony) |
+| `MAKE_WEBHOOK_URL`, `MAKE_WEBHOOK_KEY` | adres webhooka i klucz ze scenariusza Make, który wysyła mail z formularza |
 | `TURNSTILE_SECRET_KEY` | Cloudflare → Turnstile → Twój widget → Secret Key (dla CRM Workera, nie dla strony) |
 | `MAKE_API_TOKEN` | Make → Profile → API access → Add token (zakresy `scenarios:read`, `organizations:read`) |
 | `MAKE_SCENARIO_IDS` | liczba z adresu scenariusza w Make (`…/scenarios/1234567/…`), kilka po przecinku |
@@ -231,7 +231,7 @@ Uruchom skrypt z `-NoweHaslo` / `-NowyToken` (Windows) albo `--nowe-haslo` / `--
 | Plik | Rola |
 |---|---|
 | `worker.js` | trasy, logowanie, CSRF, przyjmowanie zgloszeń (`/api/lead`), edycja, CSV, retencja (cron) |
-| `contact.js` | formularz strony `POST /api/contact`: CORS, captcha Turnstile, limit wysyłek, mail przez Resend |
+| `contact.js` | formularz strony `POST /api/contact`: CORS, captcha Turnstile, limit wysyłek, mail przez Make |
 | `leads.js` | wspólny zapis zgłoszenia do D1, używany przez `worker.js` (`ingest`) i `contact.js` |
 | `sources.js` | statystyki: D1, GA4/GSC (`google.js`), Make API, OpenRouter API |
 | `render.js` | HTML i CSS panelu, bez JavaScriptu |
@@ -242,7 +242,7 @@ Uruchom skrypt z `-NoweHaslo` / `-NowyToken` (Windows) albo `--nowe-haslo` / `--
 | `setup.sh` / `setup.ps1` | konfiguracja i wdrożenie jednym poleceniem (Mac/Linux / Windows) |
 | `*.test.mjs` | testy: `node --test crm/*.test.mjs` |
 
-## Krok po kroku: Cloudflare i Resend
+## Krok po kroku: Cloudflare i Make
 
 Do testu na stronie nic się nie zmienia: obecny formularz działa dalej. Kluczy nie wklejaj na czat ani do plików.
 
@@ -254,11 +254,29 @@ Do testu na stronie nic się nie zmienia: obecny formularz działa dalej. Kluczy
 4. Tryb **Managed** → **Create**.
 5. Zachowaj **Site Key** (jawny) i **Secret Key** (sekret).
 
-### B. Resend (mail)
+### B. Make (mail)
 
-1. [resend.com](https://resend.com) → **Domains**. Obecny formularz już wysyła maile przez Resend, więc zaloguj się na to samo konto: `odlewnialeniar.pl` powinno mieć tam status **Verified**.
-2. Jeśli domeny nie ma: **Add Domain**, dodaj pokazane rekordy DNS i poczekaj na **Verified**.
-3. **API Keys** → **Create API Key** → uprawnienie **Sending access**. Klucz widać tylko raz.
+Worker wysyła na webhook taki JSON:
+
+```json
+{
+  "key": "…", "name": "…", "company": "…", "email": "…", "phone": "…", "message": "…", "marketing": true,
+  "attachments": [{ "filename": "rysunek.pdf", "content": "<base64>" }]
+}
+```
+
+Nowy, osobny scenariusz:
+
+1. **Webhooks → Custom webhook**. Skopiuj adres, to `MAKE_WEBHOOK_URL`.
+2. Filtr zaraz za webhookiem: `key` równe Twojemu kluczowi (`MAKE_WEBHOOK_KEY`, długi losowy ciąg). Nie używaj opcji „API Key authentication” w webhooku, bo Worker wysyła klucz w treści, nie w nagłówku.
+3. **Iterator** po `attachments`, potem **Array aggregator** z polami załączników Gmaila: nazwa = `filename`, dane = `toBinary(content; base64)`. Nie zaznaczaj „Stop processing after an empty aggregation”, inaczej zgłoszenia bez plików nie dadzą maila.
+4. **Gmail → Send an email**: w polu odbiorcy Twój adres, w Reply-To pole `email` z webhooka (adres klienta). Treść to HTML, więc dane z formularza wstawiaj przez `escapeHTML()`.
+5. Na końcu, **za Gmailem**: **Webhooks → Webhook response**, status `200`, treść `{"ok":true}`.
+6. W ustawieniach scenariusza włącz **Data is confidential** (Make nie zapisze danych klientów w historii), harmonogram **Immediately as data arrives** i włącz scenariusz.
+
+Mail liczy się jako wysłany tylko, gdy ta odpowiedź przyjdzie w 30 sekund. Każda inna, także domyślne `Accepted`, oznacza w CRM „mail nie wysłany”.
+
+Prywatne konto @gmail.com trzeba w Make autoryzować ponownie co 6 miesięcy (**Connections → Reauthorize**). Po tym terminie maile przestaną wychodzić, a zgłoszenia zostaną w CRM z etykietą.
 
 ### C. Postawienie CRM
 

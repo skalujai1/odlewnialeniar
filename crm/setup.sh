@@ -2,7 +2,7 @@
 # odlewnialeniar.pl CRM — jednorazowa konfiguracja i wdrozenie (macOS / Linux).
 #
 #   bash crm/setup.sh               # pierwsze uruchomienie albo aktualizacja kodu
-#   bash crm/setup.sh --klucze      # zapytaj ponownie o Resend/Turnstile i o wszystkie klucze do statystyk
+#   bash crm/setup.sh --klucze      # zapytaj ponownie o Make, Turnstile i o wszystkie klucze do statystyk
 #   bash crm/setup.sh --nowe-haslo  # wygeneruj nowe haslo do panelu
 #   bash crm/setup.sh --nowy-token  # nowy token dla Make (/api/lead - formularz strony go nie uzywa)
 #
@@ -105,7 +105,8 @@ step "6/7 Klucze formularza (Enter = pomin, dodasz pozniej tym samym skryptem)"
 if [ ! -t 0 ]; then
   warn "brak terminala — pomijam (dodasz pozniej: bash crm/setup.sh --klucze)"
 else
-  ask RESEND_API_KEY "Klucz API Resend (resend.com -> API Keys -> Create API Key)" 1 '^[^[:space:]]{10,}$'
+  ask MAKE_WEBHOOK_URL "Adres webhooka z Make (https://hook...)" 1 '^https://hook\.[^[:space:]]+/[^[:space:]]+$'
+  ask MAKE_WEBHOOK_KEY "Klucz webhooka (ten sam, ktory sprawdza scenariusz w Make)" 1 '^[^[:space:]]{10,}$'
   ask TURNSTILE_SECRET_KEY "Secret Key widgetu Cloudflare Turnstile (dash.cloudflare.com -> Turnstile)" 1 '^[^[:space:]]{10,}$'
 fi
 
@@ -138,7 +139,7 @@ if [ -n "$PASS" ]; then
   echo "        Zapisz je w menedzerze hasel — skrypt nie pokaze go ponownie."
 fi
 echo
-for k in TURNSTILE_SECRET_KEY RESEND_API_KEY; do
+for k in TURNSTILE_SECRET_KEY MAKE_WEBHOOK_URL MAKE_WEBHOOK_KEY; do
   case "$SAVED" in *" $k "*) ;; *) has "$k" || warn "brak $k - uruchom skrypt ponownie, gdy bedziesz mial klucz" ;; esac
 done
 echo "Formularz strony: dalsze kroki (test i wlaczenie na stronie) sa w crm/README.md, 'Krok po kroku'."

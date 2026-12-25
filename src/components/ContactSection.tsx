@@ -18,7 +18,8 @@ const CONTACT_API_URL =
   import.meta.env.VITE_CONTACT_API_URL || "https://odlewnialeniar-crm.sergiuszserafin26.workers.dev/api/contact";
 
 const ACCEPTED_FILE_TYPES = ".pdf,.step,.stp,.iges,.igs,.dwg,.dxf,.sat,.x_t,.x_b,.stl,.3mf,.obj,.png,.jpg,.jpeg";
-const MAX_FILE_SIZE = 20 * 1024 * 1024;
+// łącznie na wszystkie pliki; wynika z limitu 5 MB webhooka Make (crm/contact.js)
+const MAX_TOTAL_SIZE = 3.5 * 1024 * 1024;
 const MAX_FILES = 5;
 
 const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
@@ -45,7 +46,7 @@ const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
   });
   const [errors, setErrors] = useState<FormErrors>({});
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
-  const [resendFiles, setResendFiles] = useState(false);
+  const [missingFiles, setMissingFiles] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [marketingAccepted, setMarketingAccepted] = useState(false);
@@ -60,7 +61,12 @@ const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
     if (!e.target.files) return;
     const newFiles = Array.from(e.target.files);
     const combined = [...files, ...newFiles].slice(0, MAX_FILES);
-    const valid = combined.filter(f => f.size <= MAX_FILE_SIZE);
+    let total = 0;
+    const valid = combined.filter((f) => {
+      if (total + f.size > MAX_TOTAL_SIZE) return false;
+      total += f.size;
+      return true;
+    });
     if (valid.length < combined.length) {
       toast({ title: t("contact.toastFileTooBig"), description: t("contact.toastFileTooBigDesc") });
     }
@@ -125,7 +131,7 @@ const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
       const data = await res.json();
       if (!data.success) throw new Error(data.error);
 
-      setResendFiles(data.resendFiles === true);
+      setMissingFiles(data.missingFiles === true);
       setStatus("success");
       trackQuoteSubmit();
       toast({ title: t("contact.toastTitle"), description: t("contact.toastDesc") });
@@ -269,11 +275,11 @@ const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
                   </div>
                   <h3 className="text-xl font-bold text-foreground mb-2">{t("contact.formSuccessTitle")}</h3>
                   <p className="text-muted-foreground">{t("contact.formSuccessDesc")}</p>
-                  {resendFiles && (
+                  {missingFiles && (
                     <div className="mt-6 w-full rounded-lg border border-destructive bg-background p-4 text-left" role="alert">
-                      <p className="font-semibold text-foreground mb-1">{t("contact.resendFilesTitle")}</p>
+                      <p className="font-semibold text-foreground mb-1">{t("contact.missingFilesTitle")}</p>
                       <p className="text-sm text-muted-foreground">
-                        {t("contact.resendFilesDesc")}{" "}
+                        {t("contact.missingFilesDesc")}{" "}
                         <a href="mailto:roman.juryk@leniar.pl" className="font-medium text-primary hover:underline">roman.juryk@leniar.pl</a>
                       </p>
                     </div>

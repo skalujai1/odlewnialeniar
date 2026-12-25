@@ -95,7 +95,7 @@ export const PrivacyPolicyContent = () => (
       <ul className="list-disc pl-6 space-y-1 mt-2">
         <li>dostawca hostingu strony i infrastruktury serwerowej – <strong>Lovable (hosting strony)</strong>;</li>
         <li>dostawca formularza kontaktowego, wewnętrznego panelu CRM i licznika odwiedzin – <strong>Cloudflare (Workers oraz baza danych D1 w regionie UE)</strong>; panel dostępny jest tylko dla upoważnionych pracowników i chroniony hasłem;</li>
-        <li>dostawca poczty elektronicznej i narzędzi do wysyłki wiadomości – <strong>Resend (wysyłka wiadomości z formularza) oraz operator poczty firmowej</strong>;</li>
+        <li>dostawca poczty elektronicznej i narzędzi do wysyłki wiadomości – <strong>Make (Celonis; przekazywanie wiadomości z formularza), Gmail (Google) oraz operator poczty firmowej</strong>;</li>
         <li>narzędzia analityczne i marketingowe – <strong>obecnie nie korzystamy z zewnętrznych narzędzi analitycznych ani marketingowych (ewentualne użycie Google Analytics 4 lub Google Search Console zostanie odnotowane w Polityce cookies)</strong>;</li>
         <li>dostawca usługi ochrony przed botami (CAPTCHA) – <strong>Cloudflare Turnstile (Cloudflare, Inc.)</strong>;</li>
         <li>biuro rachunkowe, kancelaria prawna, podmioty świadczące usługi IT – w niezbędnym zakresie.</li>

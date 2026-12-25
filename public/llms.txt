@@ -8,7 +8,7 @@
 - [Technologia](/technologia): Zamak 5 die casting parameters, tolerances (±0.05 mm), machinery park, finishing processes.
 - [Usługi](/uslugi): Full service scope — DFM, H13 steel molds, casting, CNC, threading, drilling, milling, electroplating, QC.
 - [Branże](/branze): Industries served — automotive, electrical, furniture, sanitary, lighting, industrial components.
-- [Kontakt](/kontakt): RFQ form (2D/3D required, max 5 files / 20 MB), contact: Roman Juryk, +48 690 841 365, roman.juryk@leniar.pl.
+- [Kontakt](/kontakt): RFQ form (2D/3D required, max 5 files / 3.5 MB total), contact: Roman Juryk, +48 690 841 365, roman.juryk@leniar.pl.
 
 ## Notes
 

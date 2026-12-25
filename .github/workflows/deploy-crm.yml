@@ -4,7 +4,7 @@
 #   CLOUDFLARE_ACCOUNT_ID  ID konta, na ktorym stoi odlewnialeniar-crm
 # Bez nich workflow konczy sie bez bledu i niczego nie wdraza.
 # Sekrety workera (haslo panelu, token formularza) zostaja w Cloudflare - deploy ich nie rusza.
-# Opcjonalnie, w tych samych sekretach repo: RESEND_API_KEY, TURNSTILE_SECRET_KEY (formularz
+# Opcjonalnie, w tych samych sekretach repo: MAKE_WEBHOOK_URL, MAKE_WEBHOOK_KEY, TURNSTILE_SECRET_KEY (formularz
 # kontaktowy - alternatywa dla jednorazowego "wrangler secret put" z crm/setup.sh), MAKE_API_TOKEN,
 # MAKE_SCENARIO_IDS, MAKE_ORG_ID, OPENROUTER_MANAGEMENT_KEY, OPENROUTER_KEY_NAME, GA4_PROPERTY_ID,
 # GSC_SITE_URL, GOOGLE_SERVICE_ACCOUNT_KEY - kazdy obecny trafia do CRM.
@@ -72,7 +72,8 @@ jobs:
         if: steps.check.outputs.skip != '1'
         working-directory: crm
         env:
-          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
+          MAKE_WEBHOOK_KEY: ${{ secrets.MAKE_WEBHOOK_KEY }}
           TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
           MAKE_API_TOKEN: ${{ secrets.MAKE_API_TOKEN }}
           MAKE_SCENARIO_IDS: ${{ secrets.MAKE_SCENARIO_IDS }}
@@ -85,7 +86,7 @@ jobs:
         run: |
           F="$RUNNER_TEMP/crm-secrets.json"
           node -e '
-            const names = ["RESEND_API_KEY", "TURNSTILE_SECRET_KEY", "MAKE_API_TOKEN", "MAKE_SCENARIO_IDS", "MAKE_ORG_ID", "OPENROUTER_MANAGEMENT_KEY", "OPENROUTER_KEY_NAME", "GA4_PROPERTY_ID", "GSC_SITE_URL", "GOOGLE_SERVICE_ACCOUNT_KEY"];
+            const names = ["MAKE_WEBHOOK_URL", "MAKE_WEBHOOK_KEY", "TURNSTILE_SECRET_KEY", "MAKE_API_TOKEN", "MAKE_SCENARIO_IDS", "MAKE_ORG_ID", "OPENROUTER_MANAGEMENT_KEY", "OPENROUTER_KEY_NAME", "GA4_PROPERTY_ID", "GSC_SITE_URL", "GOOGLE_SERVICE_ACCOUNT_KEY"];
             const out = {};
             for (const n of names) if ((process.env[n] || "").trim()) out[n] = process.env[n].trim();
             require("fs").writeFileSync(process.argv[1], JSON.stringify(out));

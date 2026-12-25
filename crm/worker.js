@@ -9,7 +9,7 @@
  *   POST /uwagi/ukryj, /uwagi/przywroc   ukrycie uwagi z "Wymaga uwagi" i przywrocenie wszystkich
  *   GET  /leady.csv         eksport (kopia zapasowa, zadanie kopii danych, art. 15/20 RODO)
  *   POST /api/contact       formularz kontaktowy strony, wprost z przegladarki (zobacz contact.js):
- *                           captcha Turnstile + limit wysylek, zapis w CRM, mail przez Resend
+ *                           captcha Turnstile + limit wysylek, zapis w CRM, mail przez Make
  *   POST /api/lead          starsze/alternatywne zrodlo zgloszen (np. Make.com), naglowek
  *                           Authorization: Bearer <INGEST_TOKEN>
  *
@@ -283,7 +283,7 @@ export default {
     if (path === "/api/lead") {
       return request.method === "POST" ? ingest(request, env) : json({ error: "method" }, 405);
     }
-    /* formularz kontaktowy strony: captcha (Turnstile) + limit wysylek + zapis w CRM + mail przez Resend */
+    /* formularz kontaktowy strony: captcha (Turnstile) + limit wysylek + zapis w CRM + mail przez Make */
     if (path === "/api/contact") return contact(request, env);
     /* manifest i ikony aplikacji na telefon: publiczne, bez danych */
     const asset = request.method === "GET" ? appAsset(path) : null;

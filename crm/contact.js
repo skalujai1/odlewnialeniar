@@ -2,7 +2,7 @@
  * Leniar CRM — formularz kontaktowy strony (POST /api/contact), wprost z przegladarki
  * (src/components/ContactSection.tsx).
  *
- * Kolejnosc ma znaczenie: najpierw zapis w CRM jako "mail niewyslany", potem mail, na koncu zmiana
+ * Kolejnosc ma znaczenie: najpierw zapis w CRM jako "mail niewyslany", potem mail przez Make, na koncu zmiana
  * na "wyslany". Dzieki temu zgloszenie zostaje w CRM, nawet gdy wysylka sie urwie w polowie.
  * Plikow nie przechowujemy, tylko ich nazwy: gdy mail nie wyjdzie, klient dostaje prosbe o doslanie.
  *
@@ -11,21 +11,20 @@
  */
 import { saveLead, markEmailSent } from "./leads.js";
 
-const RESEND_API_URL = "https://api.resend.com/emails";
 const TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/siteverify";
 
 const ORIGINS = ["https://odlewnialeniar.pl", "https://www.odlewnialeniar.pl", "https://skalujai1.github.io"];
 
 const MAX_FILES = 5;
-const MAX_ATTACHMENT_B64 = 28_000_000; // ok. 21 MB plikow przed base64
-const MAX_BODY_BYTES = 30 * 1024 * 1024; // odrobina zapasu ponad limit zalacznikow na reszte pol JSON-a
+/* Webhook Make przyjmuje najwyzej 5 MB (5 242 880 B) calego zapytania. 4,9 mln znakow base64 to 3,5 MB plikow
+ * (tyle samo w src/components/ContactSection.tsx), reszta zostaje na tresc zgloszenia. */
+const MAX_ATTACHMENT_B64 = 4_900_000;
+const MAKE_TIMEOUT_MS = 30_000;
+const MAX_BODY_BYTES = 5 * 1024 * 1024;
 
 const LIMITS = { name: 100, company: 100, email: 255, phone: 40, message: 5000, filename: 255, marketingText: 500, turnstileToken: 10000 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-const escapeHtml = (s) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 const trim = (v, n) => String(v ?? "").trim().slice(0, n);
 
@@ -114,38 +113,22 @@ async function verifyTurnstile(secret, token, ip) {
   }
 }
 
-function buildEmailHtml({ name, company, email, phone, message, marketing, attachments }) {
-  return `
-    <h2>Nowe zapytanie z formularza odlewnialeniar.pl</h2>
-    <p><strong>Imię i nazwisko:</strong> ${escapeHtml(name)}</p>
-    ${company ? `<p><strong>Firma:</strong> ${escapeHtml(company)}</p>` : ""}
-    <p><strong>Email:</strong> ${escapeHtml(email)}</p>
-    ${phone ? `<p><strong>Telefon:</strong> ${escapeHtml(phone)}</p>` : ""}
-    <p><strong>Wiadomość:</strong></p>
-    <p style="white-space:pre-wrap">${escapeHtml(message)}</p>
-    ${attachments.length ? `<p><strong>Załączniki:</strong> ${attachments.length}</p>` : ""}
-    <p><strong>Zgoda marketingowa:</strong> ${marketing ? "TAK" : "nie"}</p>
-  `;
-}
-
-async function sendEmail(env, fields) {
-  if (!env.RESEND_API_KEY) throw new Error("brak sekretu RESEND_API_KEY");
-  const res = await fetch(RESEND_API_URL, {
+/** Mail wysyla scenariusz w Make. Za wyslany uznajemy go tylko po odpowiedzi 200 {"ok":true}:
+ *  Make sam z siebie odpowiada 200 "Accepted", takze gdy scenariusz nic nie wyslal. */
+async function sendViaMake(env, { name, company, email, phone, message, marketing, attachments }) {
+  if (!env.MAKE_WEBHOOK_URL || !env.MAKE_WEBHOOK_KEY) throw new Error("brak sekretu MAKE_WEBHOOK_URL lub MAKE_WEBHOOK_KEY");
+  const res = await fetch(env.MAKE_WEBHOOK_URL, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.RESEND_API_KEY}` },
-    body: JSON.stringify({
-      from: env.CONTACT_FROM,
-      to: [env.CONTACT_TO],
-      reply_to: fields.email,
-      subject: `Nowe zapytanie: ${fields.name}${fields.company ? " (" + fields.company + ")" : ""}`,
-      html: buildEmailHtml(fields),
-      attachments: fields.attachments.map((a) => ({ filename: a.filename, content: a.content })),
-    }),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key: env.MAKE_WEBHOOK_KEY, name, company, email, phone, message, marketing, attachments }),
+    signal: AbortSignal.timeout(MAKE_TIMEOUT_MS),
   });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(`Resend ${res.status}: ${JSON.stringify(data)}`);
-  }
+  const text = await res.text();
+  let ok = false;
+  try {
+    ok = JSON.parse(text).ok === true;
+  } catch {}
+  if (res.status !== 200 || !ok) throw new Error(`Make ${res.status}: ${text.slice(0, 200)}`);
 }
 
 export async function contact(request, env) {
@@ -207,7 +190,7 @@ export async function contact(request, env) {
 
   let emailSent = false;
   try {
-    await sendEmail(env, fields);
+    await sendViaMake(env, fields);
     emailSent = true;
   } catch (e) {
     console.error("contact: mail nie wyszedl:", e);
@@ -222,5 +205,5 @@ export async function contact(request, env) {
       console.error("contact: nie zapisano statusu maila:", e);
     }
   }
-  return json({ success: true, resendFiles: !emailSent && attachmentNames.length > 0 });
+  return json({ success: true, missingFiles: !emailSent && attachmentNames.length > 0 });
 }
