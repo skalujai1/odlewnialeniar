@@ -1,9 +1,9 @@
 # odlewnialeniar.pl CRM - jednorazowa konfiguracja i wdrozenie (Windows PowerShell).
 #
 #   powershell -ExecutionPolicy Bypass -File crm\setup.ps1              # pierwsze uruchomienie albo aktualizacja kodu
-#   powershell -ExecutionPolicy Bypass -File crm\setup.ps1 -Klucze      # zapytaj ponownie o wszystkie klucze do statystyk
+#   powershell -ExecutionPolicy Bypass -File crm\setup.ps1 -Klucze      # zapytaj ponownie o Resend/Turnstile i o wszystkie klucze do statystyk
 #   powershell -ExecutionPolicy Bypass -File crm\setup.ps1 -NoweHaslo   # wygeneruj nowe haslo do panelu
-#   powershell -ExecutionPolicy Bypass -File crm\setup.ps1 -NowyToken   # nowy token dla formularza (potem podmien go w module HTTP)
+#   powershell -ExecutionPolicy Bypass -File crm\setup.ps1 -NowyToken   # nowy token dla Make (/api/lead - formularz strony go nie uzywa)
 #
 # Mozna uruchamiac wielokrotnie: istniejaca baza, zgloszenia i hasla zostaja.
 # Hasla i klucze trafiaja prosto do Cloudflare - nie do repo. Ten sam skrypt dla macOS/Linux: crm/setup.sh
@@ -42,7 +42,7 @@ function Get-DbId {
   return ""
 }
 
-Step "1/6 Logowanie do Cloudflare"
+Step "1/7 Logowanie do Cloudflare"
 Write-Host "  Pobieram narzedzie Cloudflare (wrangler) - za pierwszym razem trwa to 1-3 minuty..."
 Wr --version
 if ((WrText whoami) -match "not authenticated") {
@@ -70,7 +70,7 @@ if (-not $env:CLOUDFLARE_ACCOUNT_ID -and $ids.Count -gt 1) {
   Ok "konto $($ids[$n - 1])"
 }
 
-Step "2/6 Baza zgloszen (D1, dane tylko w UE)"
+Step "2/7 Baza zgloszen (D1, dane tylko w UE)"
 $id = Get-DbId
 if (-not $id) {
   Wr d1 create $DbName --jurisdiction eu
@@ -84,12 +84,12 @@ $newToml = [regex]::Replace($toml, '(?m)^database_id = "[^"]*"', ('database_id =
 if ($newToml -ne $toml) { [IO.File]::WriteAllText($tomlPath, $newToml, (New-Object Text.UTF8Encoding $false)) }
 Ok "baza $DbName ($id)"
 
-Step "3/6 Tabela zgloszen"
+Step "3/7 Tabela zgloszen"
 $null = WrText d1 execute $DbName --remote --yes --file=schema.sql
 if ($LASTEXITCODE -ne 0) { Fail "nie udalo sie utworzyc tabeli" }
 Ok "gotowa (istniejace zgloszenia nie sa ruszane)"
 
-Step "4/6 Wdrozenie panelu"
+Step "4/7 Wdrozenie panelu"
 $deployLog = WrText deploy
 if ($LASTEXITCODE -ne 0) { Write-Host $deployLog; Fail "wdrozenie nie powiodlo sie" }
 $url = ""
@@ -117,15 +117,14 @@ function Save-Secrets($h) {
 }
 
 $secrets = @{}
-Step "5/6 Haslo do panelu i token dla formularza"
+Step "5/7 Haslo do panelu i token dla Make (opcjonalny, formularz strony go nie uzywa)"
 $pass = ""; $token = ""
 if ($NoweHaslo -or -not (Has "ADMIN_PASSWORD")) { $pass = New-Secret; $secrets["ADMIN_PASSWORD"] = $pass } else { Ok "haslo juz ustawione (nowe: -NoweHaslo)" }
-if ($NowyToken -or -not (Has "INGEST_TOKEN")) { $token = New-Secret; $secrets["INGEST_TOKEN"] = $token } else { Ok "token dla formularza juz ustawiony (nowy: -NowyToken)" }
+if ($NowyToken -or -not (Has "INGEST_TOKEN")) { $token = New-Secret; $secrets["INGEST_TOKEN"] = $token } else { Ok "token Make juz ustawiony (nowy: -NowyToken)" }
 # zapis od razu: panel dziala, nawet jesli przerwiesz pytania o klucze
 Save-Secrets $secrets
 $secrets = @{}
 
-Step "6/6 Klucze do statystyk (Enter = pomin, mozesz dodac pozniej z opcja -Klucze)"
 function Ask($name, $label, $hidden, $pattern) {
   if (-not $Klucze -and (Has $name)) { Ok "$name juz ustawiony"; return }
   if ($hidden) {
@@ -139,6 +138,14 @@ function Ask($name, $label, $hidden, $pattern) {
   if ($pattern -and $v -notmatch $pattern) { Warn "to nie wyglada na poprawna wartosc - pomijam $name (dodasz pozniej z opcja -Klucze)"; return }
   $script:secrets[$name] = $v
 }
+
+Step "6/7 Formularz kontaktowy: Resend i Turnstile (wymagane, zeby formularz wysylal maile)"
+Ask "RESEND_API_KEY" "Klucz API Resend (resend.com -> API Keys -> Create API Key)" $true '^\S{10,}$'
+Ask "TURNSTILE_SECRET_KEY" "Secret Key widgetu Cloudflare Turnstile (dash.cloudflare.com -> Turnstile)" $true '^\S{10,}$'
+Save-Secrets $secrets
+$secrets = @{}
+
+Step "7/7 Klucze do statystyk (Enter = pomin, mozesz dodac pozniej z opcja -Klucze)"
 Ask "MAKE_API_TOKEN" "Token API Make (Profile -> API access, zakresy scenarios:read i organizations:read)" $true '^\S{20,}$'
 Ask "MAKE_SCENARIO_IDS" "ID scenariusza formularza w Make (liczba z adresu .../scenarios/1234567/...)" $false '^\d+(\s*,\s*\d+)*$'
 Ask "MAKE_ORG_ID" "ID organizacji w Make (liczba z adresu .../organization/123456/...)" $false '^\d+$'
@@ -169,16 +176,17 @@ if ($pass) {
   try { Set-Clipboard -Value $pass; Write-Host "        (skopiowane do schowka)" } catch {}
   Write-Host "        Zapisz je w menedzerze hasel - skrypt nie pokaze go ponownie."
 }
+Write-Host ""
+Write-Host "Formularz strony: ustaw dwa sekrety repo w GitHubie (Settings -> Secrets and variables -> Actions),"
+Write-Host "zeby strona wiedziala, gdzie wysylac zgloszenia - patrz crm/README.md, sekcja 4 i 'Krok po kroku':"
+Write-Host "  VITE_CONTACT_API_URL:    $base/api/contact"
+Write-Host "  VITE_TURNSTILE_SITE_KEY: Site Key z dash.cloudflare.com -> Turnstile -> Twoj widget"
 if ($token) {
   Write-Host ""
-  Write-Host "Zgloszenia: dodaj dwa sekrety Supabase (edge function send-contact-email), zeby formularz"
-  Write-Host "strony wysylal zgloszenia do CRM:"
-  Write-Host "  INGEST_URL:    $base/api/lead"
+  Write-Host "Make.com (opcjonalnie, /api/lead - formularz strony tego NIE uzywa):"
+  Write-Host "  URL formularza HTTP w Make: $base/api/lead"
   Write-Host "  INGEST_TOKEN:  $token"
   if (-not $pass) { try { Set-Clipboard -Value $token; Write-Host "           (token skopiowany do schowka)" } catch {} }
-  Write-Host "  supabase secrets set INGEST_URL=`"$base/api/lead`" INGEST_TOKEN=`"$token`""
-  Write-Host "  (jesli wolisz Make zamiast bezposredniego wywolania z edge function: modul HTTP POST na ten"
-  Write-Host "  sam URL, naglowek Authorization: Bearer $token, pola jak wyzej)"
 }
 if ($url) { try { Start-Process $url } catch {} }
 Write-Host ""

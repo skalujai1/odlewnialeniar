@@ -9,12 +9,19 @@ import LocationMap from "@/components/LocationMap";
 import { useToast } from "@/hooks/use-toast";
 import { z } from "zod";
 import { useLanguage } from "@/i18n";
-import HCaptcha from "@hcaptcha/react-hcaptcha";
-import { supabase } from "@/integrations/supabase/client";
+import Turnstile, { type TurnstileHandle } from "@/components/Turnstile";
 import { COMPANY } from "@/content/legal";
 import { trackQuoteClick, trackQuoteSubmit } from "@/lib/analytics";
 
-const HCAPTCHA_SITE_KEY = "b70c37cc-4966-4f92-aa66-014e118ad8a0";
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined;
+const CONTACT_API_URL = import.meta.env.VITE_CONTACT_API_URL as string | undefined;
+
+if (import.meta.env.DEV && (!TURNSTILE_SITE_KEY || !CONTACT_API_URL)) {
+  // eslint-disable-next-line no-console
+  console.error(
+    "ContactSection: brak VITE_TURNSTILE_SITE_KEY i/lub VITE_CONTACT_API_URL w .env.local - formularz kontaktowy nie zadziala."
+  );
+}
 
 const ACCEPTED_FILE_TYPES = ".pdf,.step,.stp,.iges,.igs,.dwg,.dxf,.sat,.x_t,.x_b,.stl,.3mf,.obj,.png,.jpg,.jpeg";
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
@@ -49,8 +56,8 @@ const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
   const [marketingAccepted, setMarketingAccepted] = useState(false);
   const [privacyError, setPrivacyError] = useState<string | undefined>();
 
-  // hCaptcha
-  const captchaRef = useRef<HCaptcha | null>(null);
+  // Turnstile
+  const captchaRef = useRef<TurnstileHandle | null>(null);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaError, setCaptchaError] = useState<string | undefined>();
 
@@ -109,17 +116,20 @@ const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
         files.map(async (f) => ({ filename: f.name, content: await fileToBase64(f) }))
       );
 
-      const { error: sendError } = await supabase.functions.invoke("send-contact-email", {
-        body: {
+      const res = await fetch(CONTACT_API_URL ?? "", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           ...form,
           attachments,
-          captchaToken,
+          turnstileToken: captchaToken,
           marketing: marketingAccepted,
           marketingText: marketingAccepted ? t("contact.marketingConsent") : undefined,
-        },
+        }),
       });
-      if (sendError) {
-        toast({ title: t("contact.captchaError"), description: sendError.message, variant: "destructive" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        toast({ title: t("contact.captchaError"), description: data?.error, variant: "destructive" });
         setStatus("idle");
         captchaRef.current?.resetCaptcha();
         setCaptchaToken(null);
@@ -329,9 +339,9 @@ const ContactSection = ({ asH1 = false }: { asH1?: boolean }) => {
 
                   <div>
                     <span className="text-sm font-medium text-foreground mb-1.5 block">{t("contact.captchaLabel")} <span className="text-destructive" aria-hidden="true">*</span></span>
-                    <HCaptcha
+                    <Turnstile
                       ref={captchaRef}
-                      sitekey={HCAPTCHA_SITE_KEY}
+                      sitekey={TURNSTILE_SITE_KEY ?? ""}
                       onVerify={(token) => { setCaptchaToken(token); setCaptchaError(undefined); }}
                       onExpire={() => setCaptchaToken(null)}
                       onError={() => { setCaptchaToken(null); setCaptchaError(t("contact.captchaError")); }}

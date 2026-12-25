@@ -39,6 +39,15 @@ namespace_id = "2003"
   limit = 60
   period = 60
 
+# Limit formularza kontaktowego: 5 zgloszen na 10 minut na adres IP (jak w dawnej edge function Supabase).
+[[ratelimits]]
+name = "CONTACT_LIMITER"
+namespace_id = "2004"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 600
+
 [vars]
 # Ponizsze uzupelnij w panelu Cloudflare (Settings -> Variables), tylko jesli uzywasz Make:
 # MAKE_ZONE = "eu1.make.com"             # region Make, z adresu webhooka (hook.eu1.make.com -> eu1.make.com)
@@ -50,7 +59,10 @@ namespace_id = "2003"
 
 # SEKRETY (nigdy tutaj, tylko: npx wrangler secret put NAZWA):
 #   ADMIN_PASSWORD              haslo do panelu
-#   INGEST_TOKEN                token, ktorym formularz strony (przez edge function Supabase) wysyla zgloszenia
+#   RESEND_API_KEY              klucz API Resend - wysylka maila z formularza kontaktowego (wymagany)
+#   TURNSTILE_SECRET_KEY        sekret widgetu Cloudflare Turnstile - captcha formularza (wymagany)
+#   INGEST_TOKEN                token dla alternatywnego/starszego zrodla zgloszen (np. Make.com),
+#                               formularz strony go nie potrzebuje - woła wprost /api/contact
 #   OPENROUTER_MANAGEMENT_KEY   klucz "Management" z OpenRouter (tylko odczyt statystyk, jesli jest chatbot)
 #   MAKE_API_TOKEN              token API Make (zakresy: scenarios:read, organizations:read), jesli uzywasz Make
 #   GOOGLE_SERVICE_ACCOUNT_KEY  JSON konta serwisowego Google (GA4 + Search Console)
